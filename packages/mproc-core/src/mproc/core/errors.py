@@ -25,7 +25,17 @@ class MprocError(Exception):
 
 
 class ProviderError(MprocError):
-    """모델 호출 중 생긴 문제."""
+    """모델 호출 중 생긴 문제.
+
+    Args:
+        status_code: HTTP 상태 코드를 알면 채운다. 재시도 판단의 기본 기준은
+            `TransientError`인지 여부지만, 정책을 상태 코드로 적고 싶은 사람도 있다
+            (`RetryPolicy(retry_on=(429, 500, 502, 503, 504))`). 그 문을 열어 두는 필드다.
+    """
+
+    def __init__(self, *args: object, status_code: int | None = None) -> None:
+        super().__init__(*args)
+        self.status_code = status_code
 
 
 class TransientError(ProviderError):
@@ -33,7 +43,14 @@ class TransientError(ProviderError):
 
 
 class RateLimitError(TransientError):
-    """429. 기다렸다 다시 시도한다."""
+    """429. 기다렸다 다시 시도한다.
+
+    상태 코드를 주지 않아도 429가 붙는다. 클래스 자체가 그 상황이기 때문이다 —
+    `RetryPolicy(retry_on=(429, ...))`처럼 코드로 적은 정책이 이 예외를 놓치면 안 된다.
+    """
+
+    def __init__(self, *args: object, status_code: int | None = 429) -> None:
+        super().__init__(*args, status_code=status_code)
 
 
 class TimeoutError(TransientError, builtins.TimeoutError):  # noqa: A001
@@ -43,9 +60,15 @@ class TimeoutError(TransientError, builtins.TimeoutError):  # noqa: A001
     `except TimeoutError`로 잡는 기존 코드가 이 예외도 잡게 하기 위해서다.
     """
 
+    def __init__(self, *args: object, status_code: int | None = 408) -> None:
+        super().__init__(*args, status_code=status_code)
+
 
 class AuthError(ProviderError):
     """401/403. 다시 시도해도 똑같이 실패하므로 즉시 포기하고 기록만 남긴다."""
+
+    def __init__(self, *args: object, status_code: int | None = 401) -> None:
+        super().__init__(*args, status_code=status_code)
 
 
 class BudgetExceeded(MprocError):

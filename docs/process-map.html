@@ -274,7 +274,7 @@ footer.foot{margin-top:44px; padding-top:18px; border-top:1px solid var(--line);
     <p class="eyebrow">ModeulProcess · 부품 12개 + 완성품 1개</p>
     <h1>모듈 공정도</h1>
     <p class="lede">영수증 한 장이 9단계를 지나며 무엇으로 바뀌는지, 그 자리에 어떤 부품이 끼는지 클릭해서 따라간다. 부품 쪽에서 거꾸로 "나는 어느 공정에 있나"도 확인할 수 있다.</p>
-    <div class="status">현재 상태 · <b>M0 완료</b> — 테스트 34 통과 / 경계 계약 3 KEPT · 다음 M1</div>
+    <div class="status">현재 상태 · <b>M1 완료</b> — 테스트 110 통과 / 경계 계약 3 KEPT / 스니펫 3개 단독 실행 · 다음 M2</div>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="보기 전환">
@@ -410,6 +410,11 @@ source_modules = mproc.core</pre>
           <li><b>D1 — 패키지 이름 → <code>mproc</code>.</b> 설계 문서가 이미 이 이름으로 쓰였고 짧다. <span style="color:var(--muted)">남은 확인: PyPI 이름 선점 여부를 첫 배포 직전에 볼 것.</span></li>
           <li><b>D2 — 캐시 열쇠 → 입력 7개.</b> 프롬프트가 열쇠에 안 들어가면 <span class="bad">옛날 프롬프트의 답을 새 프롬프트 결과로 착각한다.</span> 실험이 통째로 거짓이 된다. <br><span style="color:var(--muted)">초안에서 <code>attempt</code>를 뺐다 — 재시도마다 열쇠가 달라져 캐시가 안 먹는다. 캐시 우회는 <code>cache_mode</code>가 맡는다. 기본값 파라미터도 제외해, 신규 필드가 추가돼도 기존 열쇠가 유지된다.</span></li>
         </ol>
+        <h4 style="margin-top:16px">M1에서 깨진 전제 하나</h4>
+        <p style="font-size:13.5px;color:var(--ink-2)"><b>D3 — 최신 모델은 <code>temperature</code>를 받지 않는다.</b>
+        Opus 5 · Sonnet 5 · Opus 4.8/4.7은 이 파라미터가 제거되어 <span class="bad">보내면 400</span>을 낸다.
+        설계 문서 전체가 전제하던 "게이트는 temperature=0으로 흔들림을 최소화한다"가 성립하지 않는다.
+        어댑터는 빼고 보내면서 무엇을 뺐는지 기록한다. <b>게이트의 재현성을 무엇으로 확보할지는 M5 전에 정한다</b> — 근거와 선택지는 DECISIONS.md에 있다.</p>
       </div>
       <div class="track" id="track"></div>
     </section>
@@ -561,15 +566,15 @@ var STEPS = [
 ];
 
 var MODULES = [
-  {id:"core", nm:"core", grade:"core", pkg:"mproc-core", steps:[],
+  {id:"core", nm:"core", built:"M0", grade:"core", pkg:"mproc-core", steps:[],
    role:"데이터 계약, 프로토콜, 예외, 해시 규칙, 테스트용 페이크.", solo:"모두가 공유하는 유일한 의존. 로직은 넣지 않는다."},
-  {id:"providers", nm:"providers", grade:"A", pkg:"mproc-providers", steps:[4],
+  {id:"providers", nm:"providers", built:"M1", grade:"A", pkg:"mproc-providers", steps:[4],
    role:"모델 호출 어댑터. cloud / selfhosted / service 세 창구를 같은 출력으로 맞춘다.",
    solo:"단독 용도 — 비용·지연 계측이 붙은 통합 LLM/VLM 클라이언트"},
-  {id:"runner", nm:"runner", grade:"A", pkg:"mproc-runner", steps:[4],
+  {id:"runner", nm:"runner", built:"M1", grade:"A", pkg:"mproc-runner", steps:[4],
    role:"동시성·재시도·레이트리밋·캐시·체크포인트·예산 상한. 4단계를 감싼다.",
    solo:"단독 용도 — 임의의 배치 LLM 잡에 대한 실행 엔진"},
-  {id:"parsers", nm:"parsers", grade:"A", pkg:"mproc-toolkit", steps:[5],
+  {id:"parsers", nm:"parsers", built:"M1", grade:"A", pkg:"mproc-toolkit", steps:[5],
    role:"응답 원문에서 구조화된 값을 꺼낸다. JSON·정규식·코드블록 추출.",
    solo:"단독 용도 — LLM 출력에서 JSON 안전하게 뽑기"},
   {id:"media", nm:"media", grade:"B", pkg:"mproc-toolkit", steps:[2],
@@ -611,8 +616,8 @@ var GRADES = [
 
 var ROAD = [
   {m:"M0", s:"완료", t:"워크스페이스 뼈대", p:"uv workspace, pyproject 5개, core 타입 15 · 프로토콜 10 · 예외 8 · 캐시 열쇠 · 페이크, 경계 계약 3개, CI. 아직 모델을 부르지 않는다 — 뼈대와 약속만.", d:"테스트 34 통과 · 계약 3 KEPT · core 단독 설치 후 25개 통과", done:true},
-  {m:"M1", s:"다음", t:"단독 사용 증명", p:"providers(cloud 1종) + runner 엔진 + parsers. core[testing] 페이크는 M0에서 이미 들어갔다.", d:"§4 스니펫 3개가 다른 패키지 설치 없이 실행됨", now:true},
-  {m:"M2", s:"", t:"첫 소비자", p:"datasets + storage + exact_match + cli run. 공정 1→7이 처음으로 이어진다.", d:"10케이스 end-to-end, 중단 후 재개 확인"},
+  {m:"M1", s:"완료", t:"단독 사용 증명", p:"Anthropic 어댑터 · 실행 엔진(동시성·재시도·캐시·재개·예산) · JSON 파서. 최신 모델이 temperature를 받지 않는다는 것도 여기서 발견했다.", d:"스니펫 3개가 각자 자기 패키지만 설치한 환경에서 실행됨 · CI 게이트", done:true},
+  {m:"M2", s:"다음", t:"첫 소비자", p:"datasets + storage + exact_match + cli run. 공정 1→7이 처음으로 이어진다.", d:"10케이스 end-to-end, 중단 후 재개 확인", now:true},
   {m:"M3", s:"", t:"어댑터 확장", p:"selfhosted, service, media + VLM 케이스. 공정 2단계가 켜진다.", d:"같은 설정으로 3종 프로바이더 교체 실행"},
   {m:"M4", s:"", t:"채점 확대", p:"나머지 parsers/scorers, aggregators. 공정 8단계가 붙는다.", d:"지표에 부트스트랩 신뢰구간이 붙음"},
   {m:"M5", s:"", t:"리포팅 · 게이트", p:"reporting, gates, baseline, CI 워크플로. 공정 9단계가 닫힌다.", d:"두 실행 비교 → 깨진 케이스 목록, 회귀 시 CI 실패"},
@@ -729,8 +734,12 @@ function buildParts(filter){
             return '<button class="chip" type="button" data-step="' + n + '">공정 ' + n + "단계 · " + esc(st.nm) + " ↗</button>";
           }).join("")
         : '<span class="chip">공정 밖 — 감싸거나 주변부</span>';
+      var built = m.built
+        ? '<span class="chip free">구현됨 · ' + esc(m.built) + "</span>"
+        : '<span class="chip">골격</span>';
       card.innerHTML =
-        '<span class="nm">' + esc(m.nm) + "</span>" +
+        '<div class="row" style="justify-content:space-between"><span class="nm">' +
+        esc(m.nm) + "</span>" + built + "</div>" +
         '<p class="role">' + esc(m.role) + "</p>" +
         '<div class="row"><span class="chip">' + esc(m.pkg) + "</span>" + stepChips + "</div>" +
         (m.solo ? '<p class="solo">' + (m.grade === "A" || m.grade === "B" ? "<b>단독</b> " : "") + esc(m.solo) + "</p>" : "");

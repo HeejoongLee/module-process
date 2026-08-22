@@ -39,4 +39,6 @@ uv run ruff check .    # 린트
 ## 진행
 
 - **M0 워크스페이스 — 완료.** 5개 패키지 골격, `core` 계약, 경계 계약 3개, CI
-- **M1 단독 사용 증명 — 다음.** providers(cloud 1종) · runner · parsers
+- **M1 단독 사용 증명 — 완료.** Anthropic 어댑터 · 실행 엔진 · JSON 파서.
+  세 부품이 각각 자기 패키지 하나만 설치한 환경에서 돈다 ([examples/](examples/))
+- **M2 첫 소비자 — 다음.** datasets · storage · 채점기 1개 · `mproc run`

@@ -94,3 +94,14 @@ def test_테스트케이스_기본값():
     c = TestCase(id="c1")
     assert c.media == [] and c.tags == [] and c.expected is None
     assert GenParams().model_dump(exclude_defaults=True) == {}
+
+
+def test_예외는_자기_상태코드를_안다():
+    """RetryPolicy(retry_on=(429, ...))처럼 코드로 적은 정책이 놓치지 않도록."""
+    from mproc.core import AuthError, ProviderError, RateLimitError, TimeoutError
+
+    assert RateLimitError("429 Too Many").status_code == 429
+    assert TimeoutError("응답 없음").status_code == 408
+    assert AuthError("키가 틀렸다").status_code == 401
+    assert ProviderError("알 수 없음").status_code is None
+    assert RateLimitError("사설 게이트웨이", status_code=529).status_code == 529

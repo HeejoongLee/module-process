@@ -1,6 +1,6 @@
 # 시작하기 — 이 프로젝트에서 무슨 작업을 하는가
 
-> 처음 합류한 사람이 **가장 먼저** 읽는 문서 · 2026-08-22 · PLAN v0.2 기준 · **M0 완료 시점**
+> 처음 합류한 사람이 **가장 먼저** 읽는 문서 · 2026-08-22 · PLAN v0.2 기준 · **M1 완료 시점**
 > 다른 문서를 펼치기 전에 여기서 전체 그림과 지금 할 일을 잡는다.
 > 사전 지식은 "파이썬을 좀 써봤다" 정도면 충분하다. 모르는 단어는 나올 때마다 그 자리에서 설명한다.
 
@@ -28,7 +28,7 @@
 
 1. **AI 모델(LLM/VLM)이 얼마나 잘하는지 자동으로 채점하는 시스템**을 만든다.
 2. 그런데 **진짜 목표는 채점 시스템이 아니다.** 그것을 이루는 **부품 하나하나를 다른 프로젝트에 그대로 떼어 붙일 수 있게** 만드는 것이 1순위이고, 채점 시스템은 그 부품들이 진짜 동작함을 증명하는 첫 번째 손님이다.
-3. **뼈대(M0)는 세워졌다.** 5개 패키지 골격과 `core` 계약이 들어갔고, 경계 규칙을 CI가 검사한다. 다음은 "떼어내도 도는가"를 실제 부품으로 증명하는 M1이다.
+3. **부품 3개가 혼자 돈다(M1 완료).** providers · runner · parsers가 각각 자기 패키지 하나만 설치한 환경에서 실행된다. 다음은 그 부품들을 처음으로 이어 붙이는 M2다.
 
 > 이 문서를 덮을 때 "왜 부품이 먼저인가"와 "M0에서 뭘 만드는가" 두 개만 남으면 성공이다.
 
@@ -36,11 +36,12 @@
 
 ## 1. 지금 어디까지 왔나
 
-**M0 완료.** 워크스페이스가 서고, `core` 계약이 코드가 되고, 경계 규칙이 기계 검사에 들어갔다.
+**M1 완료.** 부품 3개가 만들어졌고, **각각 혼자 돈다.**
 
 ```
 ModeulProcess/
-├─ packages/            5개 배포 단위 (골격 + core는 내용 있음)
+├─ packages/            5개 배포 단위 (core · providers · runner · toolkit 내용 있음)
+├─ examples/            스니펫 3개 — 이게 M1의 시험지다
 ├─ docs/                문서 6개
 ├─ pyproject.toml       워크스페이스 루트 + 경계 계약
 └─ .github/workflows/   CI
@@ -48,19 +49,22 @@ ModeulProcess/
 
 | 검사 | 결과 |
 |---|---|
-| `uv run pytest` | **34개 통과** |
+| `uv run pytest` | **110개 통과** |
 | `uv run lint-imports` | **계약 3개 KEPT** |
 | `uv run ruff check .` | 통과 |
-| core 단독 설치 후 자기 테스트 | **25개 통과** (pydantic 외 아무것도 없이) |
-| runner 테스트를 providers 없이 | **통과** — `import mproc.providers`는 정상적으로 실패 |
+| `mproc-providers`만 설치 → 스니펫 1 | **실행됨** |
+| `mproc-runner`만 설치 → 스니펫 2 | **실행됨** (providers 없이) |
+| `mproc-toolkit`만 설치 → 스니펫 3 | **실행됨** |
 
-마지막 두 줄이 이 프로젝트의 1순위 목표가 지켜지고 있다는 증거다. CI에도 같은 검사가 들어 있다.
+아래 세 줄이 이 프로젝트의 1순위 목표가 지켜진다는 증거다. **CI가 매번 같은 것을 확인한다** —
+경계가 깨지면 빌드가 빨간불이 된다.
 
 | 있는 것 | 아직 없는 것 |
 |---|---|
-| `core` 타입 15개 · 프로토콜 10개 · 예외 8개 · 캐시 열쇠 · 페이크 | 실제 모델을 부르는 코드 (M1) |
-| 5개 패키지 골격과 모듈 16개 자리 | 실행되는 파이프라인 (M2) |
-| 경계 계약 3개 + CI 워크플로 | 채점·집계·리포트 (M4~M5) |
+| `core` 계약 · 페이크 · 캐시 열쇠 | 데이터셋 로딩 · 저장 · 채점 (M2) |
+| Anthropic 어댑터 (비용·지연 계측 포함) | 자체 서버 · 서비스 어댑터, 이미지 (M3) |
+| 실행 엔진 (동시성·재시도·캐시·재개·예산) | 집계 · 리포트 · 게이트 (M4~M5) |
+| JSON 파서 (지저분한 응답 처리) | `mproc run` 명령 (M2) |
 
 ## 2. 문서 지도
 
@@ -233,8 +237,8 @@ modules = mproc.providers, mproc.runner, mproc.media, ...
 | 단계 | 무엇을 만드나 | 끝났는지 확인하는 법 |
 |---|---|---|
 | **M0** ✅ | 워크스페이스 뼈대 + `core` 타입/프로토콜 + 경계 검사 | ~~`import-linter` 통과, `pip install -e` 동작~~ **완료** |
-| **M1** ◀ 다음 | providers(1종) + runner + parsers + 테스트용 가짜 부품 | **부품 3개가 다른 패키지 설치 없이 단독 실행됨** |
-| **M2** | datasets + storage + 채점기 1개 + `mproc run` | 10건 처음부터 끝까지, 중단 후 재개 확인 |
+| **M1** ✅ | providers(1종) + runner + parsers + 테스트용 가짜 부품 | ~~부품 3개가 다른 패키지 설치 없이 단독 실행됨~~ **완료** |
+| **M2** ◀ 다음 | datasets + storage + 채점기 1개 + `mproc run` | 10건 처음부터 끝까지, 중단 후 재개 확인 |
 | **M3** | 자체 서버·서비스 어댑터 + 이미지 처리 | 같은 설정으로 프로바이더 3종 갈아끼우기 |
 | **M4** | 나머지 파서·채점기 + 집계 | 지표에 신뢰구간이 붙음 |
 | **M5** | 리포트 + 게이트 + 베이스라인 + CI | 두 실행 비교 → 깨진 케이스 목록, 회귀 시 CI 실패 |
@@ -274,6 +278,9 @@ print(r.text, r.usage.output_tokens, r.cost_usd, r.latency_ms)
 설정 파일도, 데이터셋도, 평가 시스템도 없이 이게 돌아야 한다. `runner`와 `parsers`도 마찬가지다.
 
 또 하나의 증거: **`runner`의 테스트가 `providers` 없이 전부 통과해야 한다.** `core`에 들어 있는 가짜 부품(`FakeProvider`)만으로 돌린다. 이게 되면 경계가 살아 있다는 뜻이다.
+
+> **완료.** 세 스니펫은 `examples/`에 실행 가능한 형태로 있고, CI가 매번 격리 환경에서 돌린다.
+> M1에서 설계 전제 하나가 깨진 것도 발견했다 — 최신 모델은 `temperature`를 받지 않는다(`DECISIONS.md`).
 
 ### 왜 M1이 M2보다 앞인가
 
@@ -319,28 +326,26 @@ sha256( 프로바이더 + 모델 + 파라미터 + 최종 프롬프트 + 이미�
 
 ## 8. 지금 있는 파일들
 
-M0가 끝난 실제 모습이다.
+M1이 끝난 실제 모습이다. 내용이 찬 것과 아직 골격인 것을 구분해 두었다.
 
 ```
 ModeulProcess/
 ├─ packages/
-│  ├─ mproc-core/                    ← 유일하게 내용이 찬 패키지
-│  │  ├─ pyproject.toml
-│  │  ├─ src/mproc/core/
-│  │  │  ├─ types.py        데이터 형식 15개 (ModelRequest, TestCase, CaseRecord …)
-│  │  │  ├─ protocols.py    부품 규격 10개 (Provider, Scorer, ResultStore …)
-│  │  │  ├─ errors.py       예외 8개 (TransientError가 재시도의 유일한 기준)
-│  │  │  ├─ hashing.py      캐시 열쇠 (D2)
-│  │  │  └─ testing/        FakeProvider · make_case · make_response
-│  │  └─ tests/             25개
-│  ├─ mproc-providers/      골격 — cloud / selfhosted / service 자리만  (M1·M3)
-│  ├─ mproc-runner/         골격                                        (M1)
-│  ├─ mproc-toolkit/        골격 — media · prompts · parsers            (M1~M3)
-│  └─ mproc-eval/           골격 — 모듈 11개 자리                        (M2~M6)
-├─ docs/                    문서 6개
-├─ pyproject.toml           워크스페이스 + 경계 계약 3개
-├─ .github/workflows/ci.yml 검사 + "떼어내도 도는가" 격리 검사
-└─ uv.lock
+│  ├─ mproc-core/            계약 · 페이크 · 캐시 열쇠          (M0)
+│  ├─ mproc-providers/
+│  │  ├─ base.py             계측 껍데기 — 지연 · 비용 · 예외 번역
+│  │  └─ cloud/anthropic.py  Anthropic 어댑터                  (M1)
+│  ├─ mproc-runner/
+│  │  ├─ engine.py           동시성 · 실패 보존
+│  │  ├─ retry.py  cache.py  checkpoint.py  budget.py  ratelimit.py
+│  ├─ mproc-toolkit/
+│  │  ├─ parsers/            JSON 꺼내기                        (M1)
+│  │  └─ media/  prompts/    골격                               (M2·M3)
+│  └─ mproc-eval/            골격 — 모듈 11개 자리              (M2~M6)
+├─ examples/                 스니펫 3개 + README
+├─ docs/                     문서 6개
+├─ pyproject.toml            워크스페이스 + 경계 계약 3개
+└─ .github/workflows/ci.yml  검사 · 격리 검사 · 스니펫 단독 실행
 ```
 
 `src/mproc/` 아래에 `__init__.py`가 **없는 것이 의도**다. 그래야 5개 패키지가 각자 배포되면서도 `mproc.*` 한 경로로 합쳐진다(9장 ①).
@@ -416,14 +421,14 @@ Provider ──▶ Storage ──▶ Scorer
 
 | 순서 | 할 일 | 성격 |
 |---|---|---|
-| ~~1~~ | ~~D1 확정~~ → `mproc` (`DECISIONS.md` D1) | 완료 |
-| ~~2~~ | ~~D2 확정~~ → 입력 7개, `attempt` 제외 (`DECISIONS.md` D2) | 완료 |
-| ~~3~~ | ~~M0 착수~~ → 워크스페이스 · core · 경계 계약 · CI | 완료 |
-| 4 | **`core` 계약 리뷰** — 코드가 된 타입·프로토콜을 눈으로 확인. 특히 M0에서 새로 넣은 `GateResult` | 리뷰 |
-| 5 | **M1 착수** — providers(cloud 1종) · runner 엔진 · parsers. 완료 기준은 스니펫 3개의 단독 실행 | 구현 |
-| 6 | PyPI 이름 확인 · git 저장소 초기화 | 잡무 |
+| ~~1~~ | ~~D1·D2 확정~~ → `mproc`, 캐시 열쇠 7개 (`DECISIONS.md`) | 완료 |
+| ~~2~~ | ~~M0~~ → 워크스페이스 · core · 경계 계약 · CI | 완료 |
+| ~~3~~ | ~~M1~~ → providers · runner · parsers 단독 실행 증명 | 완료 |
+| 4 | **D3 재검토** — 최신 모델이 `temperature=0`을 받지 않는다. 게이트의 재현성을 무엇으로 확보할지 | 결정 |
+| 5 | **M2 착수** — datasets · storage · 채점기 1개 · `mproc run`. 공정 1→7이 처음 이어진다 | 구현 |
+| 6 | PyPI 이름 확인 · GitHub 원격 연결(CI가 실제로 돌게) | 잡무 |
 
-4번은 M1과 병행해도 된다. `core`는 append-only 규칙이 걸려 있어 **지금이 마음껏 고칠 수 있는 마지막 시점**이라는 것만 기억하면 된다.
+4번은 M5(게이트) 전에만 정하면 된다. M2를 막지 않는다.
 
 ---
 

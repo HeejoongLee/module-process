@@ -53,3 +53,31 @@ jobs:
           if .venv-iso/bin/python -c "import mproc.providers" 2>/dev/null; then
             echo "providers가 딸려 들어왔다 — 경계가 깨졌다"; exit 1
           fi
+
+  # PLAN §4의 스니펫 3개. 각각 자기 패키지 하나만 설치한 환경에서 돌아야 한다.
+  # 이것이 M1의 완료 기준이자, 목표가 지켜지고 있다는 증거다.
+  examples:
+    name: 스니펫 단독 실행 (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: mproc-providers
+            example: examples/01_providers_alone.py
+          - package: mproc-runner
+            example: examples/02_runner_alone.py
+          - package: mproc-toolkit
+            example: examples/03_parsers_alone.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: ${{ matrix.package }} 하나만 설치
+        run: |
+          uv venv .venv-ex
+          uv pip install --python .venv-ex ./packages/${{ matrix.package }}
+          uv pip list --python .venv-ex | grep mproc
+      - name: 스니펫 실행
+        run: .venv-ex/bin/python ${{ matrix.example }}
