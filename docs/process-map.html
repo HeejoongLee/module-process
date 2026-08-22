@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="ModeulProcess — 평가 파이프라인 9단계와 부품 16개를 눌러 가며 확인하는 대화형 공정도.">
+<title>모듈 공정도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+
+<style>
+:root{
+  --bg:#E9EDF1; --surface:#FFFFFF; --surface-2:#F3F6F8; --sunken:#E1E7EC;
+  --ink:#101922; --ink-2:#3D4E5C; --muted:#6C7C8A;
+  --line:#CDD7DF; --line-strong:#A6B4C0;
+  --accent:#9A5A06; --accent-fill:#F6E7CD; --accent-line:#D8AE68;
+  --free:#0E6B5C; --free-fill:#DCEDE9;
+  --danger:#9E2F26; --danger-fill:#F6DFDC;
+  --shadow:0 1px 2px rgba(16,25,34,.06), 0 8px 24px -16px rgba(16,25,34,.28);
+  --sans:"IBM Plex Sans KR", system-ui, -apple-system, "Malgun Gothic", sans-serif;
+  --serif:"Gowun Batang", "Nanum Myeongjo", Georgia, serif;
+  --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F151B; --surface:#171F27; --surface-2:#1D2731; --sunken:#12191F;
+    --ink:#E7EDF2; --ink-2:#B3C1CC; --muted:#84959F;
+    --line:#2A3742; --line-strong:#41525F;
+    --accent:#E3A648; --accent-fill:#33291A; --accent-line:#7A5C2A;
+    --free:#4FBAA1; --free-fill:#16302B;
+    --danger:#E28075; --danger-fill:#33201E;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -18px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F151B; --surface:#171F27; --surface-2:#1D2731; --sunken:#12191F;
+  --ink:#E7EDF2; --ink-2:#B3C1CC; --muted:#84959F;
+  --line:#2A3742; --line-strong:#41525F;
+  --accent:#E3A648; --accent-fill:#33291A; --accent-line:#7A5C2A;
+  --free:#4FBAA1; --free-fill:#16302B;
+  --danger:#E28075; --danger-fill:#33201E;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -18px rgba(0,0,0,.8);
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--sans); font-size:15.5px; line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3{margin:0; text-wrap:balance; font-weight:600}
+p{margin:0}
+ul{margin:0; padding-left:1.1em}
+li{margin:.18em 0}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:3px}
+
+.page{max-width:1140px; margin:0 auto; padding:clamp(22px,4vw,56px) clamp(16px,3vw,32px) 80px}
+
+/* ---------- masthead ---------- */
+.masthead{display:flex; flex-direction:column; gap:10px; padding-bottom:26px}
+.eyebrow{
+  font-family:var(--mono); font-size:11.5px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--muted);
+}
+h1{font-family:var(--serif); font-weight:700; font-size:clamp(34px,5.6vw,54px); line-height:1.1; letter-spacing:-.01em}
+.lede{max-width:62ch; color:var(--ink-2); font-size:16.5px}
+.status{
+  display:inline-flex; align-items:center; gap:10px; align-self:flex-start; margin-top:4px;
+  font-family:var(--mono); font-size:11.5px; color:var(--muted);
+  border:1px solid var(--line); border-radius:2px; padding:5px 10px; background:var(--surface);
+}
+.status b{color:var(--accent); font-weight:500}
+
+/* ---------- tabs ---------- */
+.tabs{display:flex; gap:2px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-bottom:26px}
+.tab{
+  appearance:none; background:none; border:1px solid transparent; border-bottom:none;
+  font-family:var(--sans); font-size:14px; font-weight:500; color:var(--muted);
+  padding:9px 15px; cursor:pointer; border-radius:3px 3px 0 0; margin-bottom:-1px;
+  display:flex; align-items:baseline; gap:7px;
+}
+.tab:hover{color:var(--ink)}
+.tab .n{font-family:var(--mono); font-size:11px; color:var(--line-strong)}
+.tab[aria-selected="true"]{
+  background:var(--surface); border-color:var(--line); color:var(--ink);
+  box-shadow:inset 0 2px 0 var(--accent);
+}
+.tab[aria-selected="true"] .n{color:var(--accent)}
+
+.panel[hidden]{display:none}
+.panel{animation:rise .28s ease}
+@keyframes rise{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
+@media (prefers-reduced-motion:reduce){ .panel{animation:none} *{transition:none !important} }
+
+.sect-head{display:flex; align-items:baseline; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:14px}
+.sect-head h2{font-family:var(--serif); font-weight:700; font-size:24px}
+.sect-head p{color:var(--muted); font-size:13.5px; max-width:58ch}
+
+/* ---------- rail ---------- */
+.railwrap{
+  background:var(--surface); border:1px solid var(--line); border-radius:4px;
+  padding:18px 18px 14px; box-shadow:var(--shadow); margin-bottom:20px;
+}
+.rail{display:flex; align-items:flex-start; gap:6px; overflow-x:auto; padding-bottom:8px; scrollbar-width:thin}
+.group{
+  display:flex; align-items:flex-start; gap:6px; padding:0 8px 20px; position:relative;
+  border:1px dashed var(--line-strong); border-top:none; border-radius:0 0 4px 4px;
+}
+.group::after{
+  content:"↺ replay — 7의 기록으로 5·6만 다시 돈다"; position:absolute; left:8px; bottom:4px;
+  font-family:var(--mono); font-size:10.5px; color:var(--muted); white-space:nowrap;
+}
+.station{
+  appearance:none; text-align:left; cursor:pointer; flex:0 0 auto; width:132px;
+  background:var(--surface-2); border:1px solid var(--line); border-radius:3px;
+  padding:9px 10px 10px; display:flex; flex-direction:column; gap:3px; color:var(--ink-2);
+  transition:border-color .15s, background .15s, transform .15s;
+}
+.station:hover{border-color:var(--line-strong); transform:translateY(-1px)}
+.station .no{font-family:var(--mono); font-size:10.5px; color:var(--muted); letter-spacing:.06em}
+.station .nm{font-size:14px; font-weight:600; color:var(--ink); line-height:1.25}
+.station .ko{font-size:11.5px; color:var(--muted); line-height:1.3}
+.station[aria-current="true"]{
+  background:var(--surface); border-color:var(--accent); color:var(--ink);
+  box-shadow:inset 0 -2px 0 var(--accent);
+}
+.station .dot{width:6px; height:6px; border-radius:50%; background:var(--free); display:inline-block; margin-right:5px; vertical-align:1px}
+.station.paid .dot{background:var(--accent)}
+.station.paid .no{color:var(--accent)}
+.chev{align-self:flex-start; margin-top:30px; color:var(--line-strong); font-size:13px; flex:0 0 auto}
+.legend{display:flex; gap:16px; flex-wrap:wrap; font-family:var(--mono); font-size:11px; color:var(--muted); padding-top:12px; border-top:1px solid var(--line)}
+.legend span{display:inline-flex; align-items:center; gap:6px}
+.legend i{width:7px; height:7px; border-radius:50%; display:inline-block}
+
+/* ---------- detail ---------- */
+.detail{background:var(--surface); border:1px solid var(--line); border-radius:4px; box-shadow:var(--shadow); overflow:hidden}
+.detail-head{padding:22px 24px 18px; border-bottom:1px solid var(--line); display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap}
+.detail-head .stepno{
+  font-family:var(--mono); font-size:12px; color:var(--accent); letter-spacing:.1em;
+  border:1px solid var(--accent-line); background:var(--accent-fill); border-radius:2px; padding:3px 8px; flex:0 0 auto;
+}
+.detail-head .titles{flex:1 1 260px; display:flex; flex-direction:column; gap:5px}
+.detail-head h3{font-family:var(--serif); font-weight:700; font-size:27px; line-height:1.2}
+.detail-head .sum{color:var(--ink-2); max-width:60ch}
+.metaline{display:flex; gap:8px; flex-wrap:wrap; padding-top:4px}
+.chip{
+  font-family:var(--mono); font-size:11px; padding:3px 8px; border-radius:2px;
+  border:1px solid var(--line); background:var(--surface-2); color:var(--ink-2);
+}
+button.chip{cursor:pointer}
+button.chip:hover{border-color:var(--accent); color:var(--accent)}
+.chip.paid{border-color:var(--accent-line); background:var(--accent-fill); color:var(--accent)}
+.chip.free{border-color:transparent; background:var(--free-fill); color:var(--free)}
+
+.io{display:grid; grid-template-columns:1fr auto 1fr; gap:0; border-bottom:1px solid var(--line)}
+@media (max-width:760px){ .io{grid-template-columns:1fr} .io .arrow{padding:0 0 8px; transform:rotate(90deg)} }
+.io > div{padding:18px 24px 22px; min-width:0}
+.io .arrow{display:flex; align-items:center; justify-content:center; color:var(--line-strong); font-size:20px; padding:0 6px}
+.io h4{
+  font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--muted); font-weight:500; margin-bottom:9px;
+}
+.io .cap{font-size:13px; color:var(--ink-2); margin-bottom:9px}
+pre{
+  margin:0; background:var(--sunken); border:1px solid var(--line); border-radius:3px;
+  padding:12px 14px; overflow-x:auto; font-family:var(--mono); font-size:12.3px; line-height:1.6;
+  color:var(--ink-2); white-space:pre; tab-size:2;
+}
+.why{padding:20px 24px 24px; display:grid; grid-template-columns:1.15fr .85fr; gap:26px}
+@media (max-width:760px){ .why{grid-template-columns:1fr; gap:18px} }
+.why h4{
+  font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--muted); font-weight:500; margin-bottom:9px;
+}
+.why li{color:var(--ink-2)}
+.why li b{color:var(--ink); font-weight:600}
+.note{
+  border-left:2px solid var(--accent-line); background:var(--accent-fill);
+  padding:11px 14px; border-radius:0 3px 3px 0; font-size:13.5px; color:var(--ink-2);
+}
+.note b{color:var(--ink)}
+.subcard{margin-top:14px; border:1px solid var(--line); border-radius:3px; background:var(--surface-2); padding:14px 16px}
+.subcard h5{margin:0 0 8px; font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px}
+.subcard table{width:100%; border-collapse:collapse; font-size:13px}
+.subcard td{padding:4px 0; border-bottom:1px solid var(--line); color:var(--ink-2); vertical-align:top}
+.subcard td:first-child{width:38%; color:var(--ink); font-weight:500; padding-right:12px}
+.subcard tr:last-child td{border-bottom:none}
+
+.stepnav{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 24px; border-top:1px solid var(--line); background:var(--surface-2)}
+.stepnav button{
+  appearance:none; cursor:pointer; font-family:var(--sans); font-size:13.5px; font-weight:500;
+  background:var(--surface); border:1px solid var(--line); color:var(--ink); padding:7px 14px; border-radius:3px;
+}
+.stepnav button:hover:not(:disabled){border-color:var(--accent); color:var(--accent)}
+.stepnav button:disabled{opacity:.4; cursor:default}
+.stepnav .count{font-family:var(--mono); font-size:11.5px; color:var(--muted)}
+.kbd{font-family:var(--mono); font-size:10.5px; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; padding:1px 5px; color:var(--muted)}
+
+/* ---------- parts ---------- */
+.filters{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:18px}
+.filters button{
+  appearance:none; cursor:pointer; font-family:var(--mono); font-size:11.5px;
+  background:var(--surface); border:1px solid var(--line); color:var(--ink-2);
+  padding:5px 11px; border-radius:2px;
+}
+.filters button[aria-pressed="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+.gradehead{
+  display:flex; align-items:baseline; gap:12px; margin:26px 0 12px; padding-bottom:7px; border-bottom:1px solid var(--line);
+}
+.gradehead .g{font-family:var(--mono); font-size:12px; letter-spacing:.1em; color:var(--accent)}
+.gradehead h3{font-size:16px; font-weight:600}
+.gradehead p{font-size:12.5px; color:var(--muted); margin-left:auto; text-align:right}
+.grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(258px,1fr)); gap:12px}
+.card{
+  background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:15px 16px 14px;
+  display:flex; flex-direction:column; gap:8px; box-shadow:var(--shadow); scroll-margin-top:24px;
+}
+.card.is-focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-fill), var(--shadow)}
+.card .nm{font-family:var(--mono); font-size:14.5px; font-weight:500; color:var(--ink)}
+.card .role{font-size:13.5px; color:var(--ink-2); flex:1}
+.card .solo{font-size:12.5px; color:var(--muted); border-top:1px dotted var(--line); padding-top:8px}
+.card .solo b{color:var(--free); font-weight:500}
+.card .row{display:flex; gap:6px; flex-wrap:wrap; align-items:center}
+
+/* ---------- bounds ---------- */
+.two{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+@media (max-width:860px){ .two{grid-template-columns:1fr} }
+.panelbox{background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:20px 22px; box-shadow:var(--shadow)}
+.panelbox h3{font-size:16px; margin-bottom:6px; display:flex; align-items:center; gap:9px}
+.panelbox h3 .n{font-family:var(--mono); font-size:11px; color:var(--accent); border:1px solid var(--accent-line); border-radius:2px; padding:1px 6px}
+.panelbox p{font-size:14px; color:var(--ink-2)}
+.panelbox p + p{margin-top:9px}
+.diagram{width:100%; height:auto; display:block; margin:4px 0 6px}
+.diagram text{font-family:var(--mono); font-size:12px}
+table.plain{width:100%; border-collapse:collapse; font-size:13.5px; margin-top:10px}
+table.plain th{
+  text-align:left; font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--muted); font-weight:500; padding:0 12px 7px 0; border-bottom:1px solid var(--line);
+}
+table.plain td{padding:8px 12px 8px 0; border-bottom:1px solid var(--line); color:var(--ink-2); vertical-align:top}
+table.plain td code{font-family:var(--mono); font-size:12.5px; color:var(--ink)}
+table.plain tr:last-child td{border-bottom:none}
+.bad{color:var(--danger)}
+.good{color:var(--free)}
+
+/* ---------- roadmap ---------- */
+.track{display:flex; flex-direction:column; gap:0; margin-top:6px}
+.ms{display:grid; grid-template-columns:82px 1fr; gap:20px; position:relative; padding:16px 0}
+.ms + .ms{border-top:1px solid var(--line)}
+.ms .tag{font-family:var(--mono); font-size:13px; color:var(--ink); font-weight:500}
+.ms .tag small{display:block; font-size:10.5px; color:var(--muted); letter-spacing:.08em; margin-top:2px}
+.ms h4{font-size:15px; font-weight:600; margin-bottom:4px}
+.ms p{font-size:13.5px; color:var(--ink-2)}
+.ms .done{font-family:var(--mono); font-size:12px; color:var(--free); margin-top:7px; display:flex; gap:8px}
+.ms .done span{color:var(--muted); flex:0 0 auto}
+.ms.now{background:var(--accent-fill); border-radius:3px; padding-left:14px; padding-right:14px; margin:0 -14px}
+.ms.is-done .tag{color:var(--free)}
+.ms.is-done h4::after{content:" ✓"; color:var(--free)}
+.ms.now .tag{color:var(--accent)}
+.gatebox{margin-top:18px; border:1px dashed var(--accent-line); border-radius:4px; padding:16px 18px; background:var(--surface)}
+.gatebox h4{font-size:15px; font-weight:600; margin-bottom:8px}
+.gatebox ol{margin:0; padding-left:1.2em; font-size:13.5px; color:var(--ink-2)}
+.gatebox li{margin:6px 0}
+
+footer.foot{margin-top:44px; padding-top:18px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; font-family:var(--mono); font-size:11.5px; color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <p class="eyebrow">ModeulProcess · 부품 12개 + 완성품 1개</p>
+    <h1>모듈 공정도</h1>
+    <p class="lede">영수증 한 장이 9단계를 지나며 무엇으로 바뀌는지, 그 자리에 어떤 부품이 끼는지 클릭해서 따라간다. 부품 쪽에서 거꾸로 "나는 어느 공정에 있나"도 확인할 수 있다.</p>
+    <div class="status">현재 상태 · <b>M0 완료</b> — 테스트 34 통과 / 경계 계약 3 KEPT · 다음 M1</div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="보기 전환">
+    <button class="tab" role="tab" id="tab-flow" aria-controls="panel-flow" aria-selected="true"><span class="n">01</span>공정 9단계</button>
+    <button class="tab" role="tab" id="tab-parts" aria-controls="panel-parts" aria-selected="false"><span class="n">02</span>부품 16개</button>
+    <button class="tab" role="tab" id="tab-bounds" aria-controls="panel-bounds" aria-selected="false"><span class="n">03</span>경계 규칙</button>
+    <button class="tab" role="tab" id="tab-road" aria-controls="panel-road" aria-selected="false"><span class="n">04</span>작업 순서</button>
+  </nav>
+
+  <main>
+    <!-- ============ 01 공정 ============ -->
+    <section class="panel" id="panel-flow" role="tabpanel" aria-labelledby="tab-flow">
+      <div class="sect-head">
+        <h2>영수증 한 장이 지나는 길</h2>
+        <p>단계를 누르면 그 자리에서 데이터가 무엇에서 무엇으로 바뀌는지 본다. 키보드 <span class="kbd">←</span> <span class="kbd">→</span> 로도 넘어간다.</p>
+      </div>
+
+      <div class="railwrap">
+        <div class="rail" id="rail"></div>
+        <div class="legend">
+          <span><i style="background:var(--free)"></i> 비용 0 — 코드로 끝나는 단계</span>
+          <span><i style="background:var(--accent)"></i> 돈과 시간이 드는 유일한 단계</span>
+          <span>점선 구간 = 모델을 다시 부르지 않고 재실행 가능</span>
+        </div>
+      </div>
+
+      <div class="detail" id="detail"></div>
+    </section>
+
+    <!-- ============ 02 부품 ============ -->
+    <section class="panel" id="panel-parts" role="tabpanel" aria-labelledby="tab-parts" hidden>
+      <div class="sect-head">
+        <h2>부품 목록</h2>
+        <p>경계를 지키는 부품 12개 + 모두가 공유하는 <code>core</code> + 주변부 3개. 각 카드의 공정 칩을 누르면 그 부품이 끼는 단계로 이동한다.</p>
+      </div>
+      <div class="filters" id="filters">
+        <button data-f="all" aria-pressed="true">전체</button>
+        <button data-f="A" aria-pressed="false">등급 A · 외부 수요 높음</button>
+        <button data-f="B" aria-pressed="false">등급 B · 중간</button>
+        <button data-f="C" aria-pressed="false">등급 C · 평가 전용</button>
+        <button data-f="core" aria-pressed="false">core · 주변부</button>
+      </div>
+      <div id="parts"></div>
+    </section>
+
+    <!-- ============ 03 경계 ============ -->
+    <section class="panel" id="panel-bounds" role="tabpanel" aria-labelledby="tab-bounds" hidden>
+      <div class="sect-head">
+        <h2>부품이 서로 얽히지 않게 하는 장치 3개</h2>
+        <p>"얽히지 말자"는 말로는 3주 안에 무너진다. 실제 장치는 셋이다.</p>
+      </div>
+
+      <div class="panelbox" style="margin-bottom:16px">
+        <h3><span class="n">장치 1</span>공유하는 것은 <code>core</code> 하나뿐</h3>
+        <svg class="diagram" viewBox="0 0 720 214" role="img" aria-label="toolkit, providers, runner, eval 네 패키지가 모두 core 하나에만 의존하는 그래프">
+          <g fill="var(--surface-2)" stroke="var(--line-strong)" stroke-width="1">
+            <rect x="14" y="12" width="150" height="46" rx="3"/>
+            <rect x="192" y="12" width="150" height="46" rx="3"/>
+            <rect x="370" y="12" width="150" height="46" rx="3"/>
+            <rect x="548" y="12" width="158" height="46" rx="3"/>
+          </g>
+          <g fill="var(--ink)" text-anchor="middle">
+            <text x="89" y="33">mproc-toolkit</text><text x="267" y="33">mproc-providers</text>
+            <text x="445" y="33">mproc-runner</text><text x="627" y="33">mproc-eval</text>
+          </g>
+          <g fill="var(--muted)" text-anchor="middle" font-size="10.5">
+            <text x="89" y="49">media · prompts · parsers</text><text x="267" y="49">cloud · selfhosted · service</text>
+            <text x="445" y="49">동시성 · 재시도 · 캐시</text><text x="627" y="49">datasets · scorers · gates …</text>
+          </g>
+          <g stroke="var(--line-strong)" stroke-width="1" fill="none">
+            <path d="M89 58 V88 H627 V58"/><path d="M267 58 V88"/><path d="M445 58 V88"/>
+            <path d="M360 88 V122"/>
+          </g>
+          <path d="M356 116 l4 8 l4 -8 z" fill="var(--line-strong)"/>
+          <rect x="255" y="124" width="210" height="52" rx="3" fill="var(--accent-fill)" stroke="var(--accent-line)" stroke-width="1"/>
+          <text x="360" y="147" text-anchor="middle" fill="var(--ink)">mproc-core</text>
+          <text x="360" y="164" text-anchor="middle" fill="var(--muted)" font-size="10.5">타입 · 프로토콜 · 페이크 (의존: pydantic)</text>
+          <text x="360" y="199" text-anchor="middle" fill="var(--muted)" font-size="10.5">허용된 예외 2개 — experiments → runner, cli → 전체</text>
+        </svg>
+        <p><code>core</code>에는 <b>로직이 없다.</b> 데이터 형식·약속·테스트용 가짜 부품만 들어간다. 로직이 들어가는 순간 core가 프레임워크가 되고, "떼어 쓸 수 있다"가 거짓말이 된다.</p>
+      </div>
+
+      <div class="two">
+        <div class="panelbox">
+          <h3><span class="n">장치 2</span>프로토콜 주입</h3>
+          <p>프로토콜은 "이런 함수만 갖고 있으면 이 자리에 꽂을 수 있다"는 약속이다. 콘센트 규격과 같다.</p>
+          <pre style="margin-top:12px">✗  runner가 providers를 직접 부른다
+from mproc.providers.cloud import AnthropicProvider
+class Engine:
+    def __init__(self):
+        self.provider = AnthropicProvider(...)   # 패키지 의존 발생
+
+✓  밖에서 넣어준다 = 주입
+class Engine:
+    def __init__(self, provider):
+        self.provider = provider   # core.Provider 규격이면 무엇이든</pre>
+          <table class="plain">
+            <tr><th>주입받는 쪽</th><th>없었다면 생겼을 의존</th></tr>
+            <tr><td><code>runner.Engine(provider=…)</code></td><td>runner → providers</td></tr>
+            <tr><td><code>scorers.judge.LLMJudge(provider=…)</code></td><td>eval → providers</td></tr>
+            <tr><td><code>prompts.Renderer(media_store=…)</code></td><td>toolkit 내부 결합</td></tr>
+            <tr><td><code>experiments.Sweep(engine=…)</code></td><td>(허용된 예외)</td></tr>
+          </table>
+        </div>
+
+        <div class="panelbox">
+          <h3><span class="n">장치 3</span>기계가 감시한다</h3>
+          <p><code>import-linter</code>는 A 부품이 B 부품을 import 하면 CI를 빨간불로 만드는 도구다. 규칙 파일에 적어두면 사람 눈을 거치지 않고 걸린다.</p>
+          <pre style="margin-top:12px">[importlinter:contract:layers]
+name = 모듈 간 직접 의존 금지
+type = independence
+modules = mproc.providers, mproc.runner,
+          mproc.media, mproc.prompts, …
+
+[importlinter:contract:core-is-leaf]
+name = core는 아무것도 import 하지 않는다
+type = forbidden
+source_modules = mproc.core</pre>
+          <p style="margin-top:12px">이 셋이 갖춰지면 실수로 잘못 import 해도 <b>머지되기 전에</b> 걸린다. 경계는 나중에 만들 수 없고, 배포 묶음은 나중에 언제든 쪼갤 수 있다 — 그래서 경계가 먼저다.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 04 로드맵 ============ -->
+    <section class="panel" id="panel-road" role="tabpanel" aria-labelledby="tab-road" hidden>
+      <div class="sect-head">
+        <h2>어디까지 왔고 다음은 무엇인가</h2>
+        <p>M은 마일스톤. 완료 기준이 말이 아니라 <b>실행되는 무언가</b>로 적혀 있는 것이 중요하다.</p>
+      </div>
+      <div class="gatebox">
+        <h4>되돌릴 수 없었던 두 가지 — 확정됨</h4>
+        <ol>
+          <li><b>D1 — 패키지 이름 → <code>mproc</code>.</b> 설계 문서가 이미 이 이름으로 쓰였고 짧다. <span style="color:var(--muted)">남은 확인: PyPI 이름 선점 여부를 첫 배포 직전에 볼 것.</span></li>
+          <li><b>D2 — 캐시 열쇠 → 입력 7개.</b> 프롬프트가 열쇠에 안 들어가면 <span class="bad">옛날 프롬프트의 답을 새 프롬프트 결과로 착각한다.</span> 실험이 통째로 거짓이 된다. <br><span style="color:var(--muted)">초안에서 <code>attempt</code>를 뺐다 — 재시도마다 열쇠가 달라져 캐시가 안 먹는다. 캐시 우회는 <code>cache_mode</code>가 맡는다. 기본값 파라미터도 제외해, 신규 필드가 추가돼도 기존 열쇠가 유지된다.</span></li>
+        </ol>
+      </div>
+      <div class="track" id="track"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>출처 — docs/PLAN.md v0.2 · docs/INTERFACES.md · docs/WALKTHROUGH.md</span>
+    <span>숫자는 영수증 500건 예시 기준</span>
+  </footer>
+</div>
+
+<script>
+/* ---------------- data ---------------- */
+var STEPS = [
+  {
+    no:1, nm:"Dataset", ko:"문제를 꺼낸다", mods:["datasets"], pkg:"mproc-eval", paid:false,
+    sum:"골든셋 파일에서 채점할 문제 한 건을 꺼낸다.",
+    inCap:"파일 경로", inCode:'data/qa/golden_v4.jsonl',
+    outCap:"테스트 케이스 1개",
+    outCode:'{\n  "id": "receipt_0142",\n  "media": [{ "kind": "image", "uri": "file://data/media/r0142.jpg" }],\n  "inputs": { "hint": "한국 편의점 영수증" },\n  "expected": {\n    "merchant": "GS25 역삼점",\n    "date": "2026-08-19",\n    "total": 12500,\n    "items": ["삼각김밥", "아메리카노", "생수"]\n  },\n  "tags": ["편의점", "선명", "3품목"]\n}',
+    why:[
+      "<b>id</b>가 있어야 “142번 케이스가 어제부터 깨졌다”고 말할 수 있다. 행 번호를 id로 쓰면 한 줄만 지워도 전부 밀려 어제와 비교가 불가능해진다.",
+      "<b>expected</b>가 정답이다. 이게 없으면 채점 자체를 못 한다.",
+      "<b>tags</b>는 쪼개서 보기 위한 것. “흐린 이미지만 모아 보니 71%더라”가 여기서 나온다."
+    ],
+    note:"파일 형식이 JSONL인 이유 — 한 줄에 한 케이스라 <b>grep으로 찾을 수 있고</b>, 500번째 줄만 고쳐도 나머지에 영향이 없다."
+  },
+  {
+    no:2, nm:"Media", ko:"이미지를 준비한다", mods:["media"], pkg:"mproc-toolkit", paid:false,
+    sum:"원본 사진을 모델이 바로 받을 수 있는 형태로 줄이고 인코딩하고 지문을 찍는다. VLM일 때만 돈다.",
+    inCap:"원본 이미지 3024×4032 · 2.8MB", inCode:'file://data/media/r0142.jpg',
+    outCap:"모델에 바로 넣는 형태",
+    outCode:'MediaPayload(\n    mime   = "image/jpeg",\n    data   = b"\\xff\\xd8\\xff...",      # 리사이즈된 바이트\n    sha256 = "a3f1c9...",             # 이 이미지의 지문\n    meta   = { "width": 1176, "height": 1568 }\n)',
+    why:[
+      "<b>리사이즈</b> — 긴 변 1568px. 원본 그대로 보내면 이미지 토큰이 4배, 즉 비용이 4배가 된다. 영수증 글자를 읽는 데는 1568px면 충분하다.",
+      "<b>인코딩</b> — 모델 API가 받는 형식(base64 등)으로 변환한다.",
+      "<b>sha256 지문</b> — 다음 단계 캐시 열쇠의 재료. 파일명으로 판단하면 안 된다. 이름은 같은데 내용이 바뀌었을 수 있다."
+    ],
+    note:"<b>media[]가 비어 있으면 이 단계를 통째로 건너뛴다.</b> LLM과 VLM은 다른 파이프라인이 아니라 이 한 칸의 유무 차이다."
+  },
+  {
+    no:3, nm:"Prompt", ko:"부탁할 말을 만든다", mods:["prompts"], pkg:"mproc-toolkit", paid:false,
+    sum:"템플릿 파일에 케이스 변수를 채워 최종 문자열을 만들고, 버전 태그를 붙인다.",
+    inCap:"템플릿 + 1단계 케이스",
+    inCode:'{# prompts/receipt/v3.jinja #}\n당신은 영수증 판독 전문가입니다.\n{% if hint %}참고: {{ hint }}{% endif %}\n\n첨부된 영수증 이미지에서 다음을 추출해 JSON으로만 답하세요.\n- merchant: 가맹점명\n- date: YYYY-MM-DD 형식\n- total: 총액 (숫자만)\n- items: 품목명 배열\n\n설명이나 인사말 없이 JSON만 출력하세요.',
+    outCap:"변수가 채워진 최종 문자열 + 버전 태그 receipt/v3",
+    outCode:'당신은 영수증 판독 전문가입니다.\n참고: 한국 편의점 영수증\n\n첨부된 영수증 이미지에서 다음을 추출해 JSON으로만 답하세요.\n- merchant: 가맹점명\n...',
+    why:[
+      "프롬프트를 코드에 문자열로 박으면 <b>버전 비교</b>가 불가능하다. v2와 v3 중 뭐가 나은지 나란히 실험할 수 없다.",
+      "<b>원인 추적</b>도 불가능하다. 3주 전 실행이 왜 좋았는지 알려면 그때 쓴 프롬프트가 남아 있어야 한다.",
+      "그래서 버전 태그가 붙고, 이 태그는 결과 기록에 그대로 저장된다."
+    ],
+    note:"프롬프트를 고치면 캐시 열쇠도 달라져야 한다. 안 그러면 옛 답을 새 프롬프트의 결과로 착각한다."
+  },
+  {
+    no:4, nm:"Provider", ko:"모델을 부른다", mods:["providers","runner"], pkg:"mproc-providers", paid:true,
+    sum:"창구 3종 중 하나로 모델을 호출한다. 여기가 돈과 시간이 드는 유일한 단계다.",
+    inCap:"요청",
+    inCode:'ModelRequest(\n    prompt = "당신은 영수증 판독 전문가입니다...",\n    media  = [MediaPayload(...)],          # 2단계 결과\n    params = GenParams(temperature=0, max_tokens=1024),\n    prompt_version = "receipt/v3",\n)',
+    outCap:"응답 — 창구가 무엇이든 필드는 항상 같다",
+    outCode:'ModelResponse(\n    text = \'네, 추출 결과입니다.\\n\\n```json\\n{"merchant": "GS25 역삼점", ...}\\n```\',\n    usage = Usage(input_tokens=1847, output_tokens=142, image_tokens=1600),\n    cost_usd      = 0.0077,\n    latency_ms    = 3820,\n    finish_reason = "end_turn",\n    from_cache    = False,\n    raw = { ...API 원본 응답 전체... },\n)',
+    why:[
+      "창구는 셋이다. <b>cloud</b>(상용 API) · <b>selfhosted</b>(우리 서버의 vLLM·Ollama) · <b>service</b>(우리 서비스 API 전체).",
+      "세 번째가 중요하다. 서비스에는 모델 앞뒤로 전처리·후처리·필터가 붙어 있어서, 모델만 테스트하면 그 부분의 버그를 못 잡는다.",
+      "<b>raw(원본)를 통째로 저장</b>하는 이유 — “왜 이 응답이 잘렸지?”는 가공된 텍스트로 알 수 없다. 원본에 <code>stop_reason: max_tokens</code>가 찍혀 있어야 안다."
+    ],
+    note:"어떤 창구를 쓰든 나오는 데이터가 같다. 그래서 <b>설정 한 줄로 갈아끼운다.</b>",
+    sub:{
+      title:"이 단계를 감싸는 부품 — runner",
+      lead:"runner는 공정의 한 칸이 아니라 4단계를 감싸는 껍데기다. 다섯 가지 일을 한다.",
+      rows:[
+        ["동시성 관리","500건을 하나씩 부르면 33분. 8개씩 동시에 부르면 4분"],
+        ["재시도","429·500·타임아웃은 기다렸다 다시. 400·401은 재시도해도 똑같이 실패하니 즉시 기록만"],
+        ["캐시","어제 물어본 걸 오늘 또 물어보며 돈을 낸다"],
+        ["체크포인트","480번째에서 끊기면 처음부터 다시. 한 줄씩 바로 쓰면 481번부터 재개된다"],
+        ["예산 상한","설정 실수로 5,000건을 돌려 10만 원이 나간다"]
+      ]
+    }
+  },
+  {
+    no:5, nm:"Parser", ko:"알맹이를 꺼낸다", mods:["parsers"], pkg:"mproc-toolkit", paid:false, replay:true,
+    sum:"인사말과 코드블록에 싸여 온 응답에서 구조화된 값만 꺼낸다.",
+    inCap:"4단계가 뱉은 텍스트 그대로",
+    inCode:'네, 추출 결과입니다.\n\n```json\n{"merchant": "GS25 역삼점", "date": "2026-08-19", "total": 12500,\n "items": ["삼각김밥", "아메리카노", "생수"]}\n```\n\n추가로 궁금한 점이 있으시면 말씀해 주세요.',
+    outCap:"구조화된 값 — 실패도 값이다",
+    outCode:'ParsedOutput(\n    ok = True,\n    value = {"merchant": "GS25 역삼점", "date": "2026-08-19",\n             "total": 12500, "items": ["삼각김밥", "아메리카노", "생수"]}\n)\n\n# 실패했다면\nParsedOutput(ok=False, error="Expecting \',\' delimiter: line 3 column 12")',
+    why:[
+      "“JSON만 출력하세요”라고 써도 모델은 인사말을 붙이고, 코드블록으로 감싸고, 마지막 쉼표를 남기고, 홑따옴표를 쓴다.",
+      "매번 손으로 처리하면 코드가 지저분해지고, 무엇보다 <b>얼마나 자주 실패하는지 세지 못한다.</b>",
+      "<b>파싱 실패율도 지표다.</b> 2%를 넘으면 모델이 지시를 안 따르고 있다는 신호이고, 그래서 게이트 판정 항목에 들어간다."
+    ],
+    note:"이 단계부터는 저장된 응답만으로 다시 돌릴 수 있다 — 모델 재호출 0회."
+  },
+  {
+    no:6, nm:"Scorer", ko:"점수를 매긴다", mods:["scorers"], pkg:"mproc-eval", paid:false, replay:true,
+    sum:"정답과 모델 답을 맞춰 본다. 대부분은 비용 0의 규칙 비교다.",
+    inCap:"정답 vs 모델 답",
+    inCode:'정답:   { merchant: "GS25 역삼점", date: "2026-08-19", total: 12500,\n          items: ["삼각김밥", "아메리카노", "생수"] }\n모델답: { merchant: "GS25 역삼점", date: "2026-08-19", total: 12000,\n          items: ["삼각김밥", "아메리카노", "생수"] }',
+    outCap:"채점 결과 — 총액을 12000으로 읽어 4개 중 3개",
+    outCode:'[\n  ScoreResult(scorer="json_schema",   score=1.0,  passed=True),\n  ScoreResult(scorer="field_exact",   score=0.75, passed=False,\n              detail={"merchant": True, "date": True,\n                      "total": False, "items": True}),\n  ScoreResult(scorer="latency_budget", score=1.0, passed=True,\n              detail={"limit_ms": 5000, "actual_ms": 3820}),\n]',
+    why:[
+      "채점자는 다섯 종류 — <b>규칙</b>(0원) · <b>텍스트 유사도</b> · <b>VLM 전용</b>(CER·IoU) · <b>LLM 심사</b>(비쌈) · <b>안전성</b>.",
+      "<b>8할은 <code>expected == actual</code> 비교로 끝난다.</b> “채점”이 거창하게 들리지만 실제로는 그렇다.",
+      "LLM 심사는 정답을 미리 적을 수 없을 때의 최후 수단. 자기 계열 모델을 후하게 주고, 먼저 보여준 쪽을 선호하며, 근거를 안 남기면 검증이 불가능하다."
+    ],
+    note:"LLM 심사를 쓸 땐 심사 모델을 따로 고정 명시하고, A/B는 순서를 뒤집어 두 번 물어보고, <code>reasoning</code>을 반드시 저장한다."
+  },
+  {
+    no:7, nm:"Storage", ko:"기록한다", mods:["storage"], pkg:"mproc-eval", paid:false, replay:true,
+    sum:"요청·응답 원문·파싱·점수를 한 줄로 붙여 쓴다. 이 설계의 핵심 결정이 여기 있다.",
+    inCap:"케이스 1건의 전 과정",
+    inCode:'request + response(raw 포함) + parsed + scores + tags',
+    outCap:"results.jsonl 한 줄 + 실행 정보(manifest)",
+    outCode:'{ "run_id": "01J8X...", "case_id": "receipt_0142",\n  "request":  { "prompt_version": "receipt/v3", ... },\n  "response": { "text": "...", "raw": {...}, "cost_usd": 0.0077 },\n  "parsed":   { "ok": true, "value": {...} },\n  "scores":   [ {...}, {...}, {...} ],\n  "tags":     ["편의점", "선명", "3품목"] }\n\n# manifest — 3주 뒤 “어떤 조건이었지?”에 답하는 근거\n{ "code_version": "a3f1c9d", "seed": 42,\n  "dataset":  { "name": "receipt_golden", "version": "v4", "size": 500 },\n  "provider": { "model": "claude-sonnet-5", "key_fingerprint": "sk-a..." } }',
+    why:[
+      "채점 기준을 “1원 오차는 봐주자”로 바꾸고 싶어졌다고 하자. 원문이 없으면 <b>500건 재호출 — 4분, 5,000원.</b>",
+      "원문이 있으면 저장된 응답으로 <b>채점만 다시 — 2초, 0원.</b> 이게 <code>mproc replay</code>다.",
+      "API 키는 <b>앞 4자리 지문만</b> 남긴다. 원문을 저장하면 그 순간 유출 사고가 된다."
+    ],
+    note:"한 줄씩 바로 붙여 쓰기(append-only) 때문에 480건에서 죽어도 480건은 살아남는다. 재개의 근거이기도 하다."
+  },
+  {
+    no:8, nm:"Aggregator", ko:"하나의 숫자로 요약한다", mods:["aggregators"], pkg:"mproc-eval", paid:false,
+    sum:"500건의 점수를 지표로 접는다. 평균만이 아니라 흔들림의 폭과 태그별 분해까지.",
+    inCap:"케이스 500개의 점수", inCode:'[ScoreResult, ScoreResult, ... ] × 500',
+    outCap:"실행 지표",
+    outCode:'{\n  "accuracy":           0.918,\n  "accuracy_ci95":      [0.892, 0.941],\n  "parse_failure_rate": 0.008,\n  "p95_latency_ms":     6200,\n  "total_cost_usd":     4.05,\n\n  "by_tag": {\n    "선명": { "accuracy": 0.961, "n": 380 },\n    "흐림": { "accuracy": 0.712, "n": 120 }\n  }\n}',
+    why:[
+      "<b>신뢰구간이 없으면 흔들림을 개선으로 착각한다.</b> 어제 91.5%, 오늘 91.8% — 구간이 ±2.5%라면 0.3% 차이는 아무 의미 없다.",
+      "<b>by_tag가 진짜 정보다.</b> 전체 91.8%만 보면 넘어가지만, 쪼개 보면 흐린 이미지에서 71.2%다. 평균은 문제를 숨긴다.",
+      "그래서 태그별 분해가 리포트의 기본값이다."
+    ],
+    note:"사용자의 24%가 어두운 데서 찍는다면, 그들에게 이 기능은 <b>4번에 한 번 틀린다.</b> 전체 평균은 그 사실을 가린다."
+  },
+  {
+    no:9, nm:"Reporter & Gate", ko:"보여주고, 판정한다", mods:["reporting","gates"], pkg:"mproc-eval", paid:false,
+    sum:"사람에게는 리포트를, 기계에게는 exit code를 준다.",
+    inCap:"이번 실행 지표 + 베이스라인",
+    inCode:'gate:\n  baseline: baselines/receipt_v4.json\n  thresholds:\n    accuracy:           { min: 0.92 }\n    parse_failure_rate: { max: 0.02 }\n    p95_latency_ms:     { max: 5000 }\n  drift:\n    accuracy: { max_drop: 0.02 }\n  regression:\n    max_newly_failing: 0',
+    outCap:"판정 — 순서가 정해져 있다",
+    outCode:'[1/4] 데이터셋 버전 확인    v4 == v4                       ✓\n[2/4] 절대 임계값\n      accuracy            0.918 < 0.920                    ✗\n      p95_latency_ms      6200  > 5000                     ✗\n[3/4] 기준 대비 하락\n      accuracy            0.941 → 0.918  (-0.023 > 0.020)  ✗\n[4/4] 뒤집힌 케이스        12건 (허용 0건)                  ✗\n\n      receipt_0142  총액 오독 (12500 → 12000)\n      receipt_0287  가맹점명 누락\n      ... 10건 더\n\nexit code: 1',
+    why:[
+      "리포터가 주는 것 셋 — <b>리더보드</b>(모델 비교) · <b>하위 20건 상세</b>(원인 찾기) · <b>실행 간 diff</b>(뒤집힌 케이스).",
+      "실무에서 제일 많이 쓰는 건 세 번째다. “어제 통과했는데 오늘 실패한 12건”만 보면 원인이 보인다.",
+      "<b>버전 확인이 맨 앞인 이유</b> — 골든셋에 어려운 케이스 50개를 추가하면 정확도가 떨어진다. 모델이 나빠진 게 아니라 시험이 어려워진 것이다. 그래서 버전이 다르면 <b>비교 자체를 거부한다.</b>"
+    ],
+    note:"CI는 <code>exit code 1</code>을 보고 배포를 막는다. 사람이 500건을 매일 눈으로 볼 수는 없다 — 이게 이 시스템의 가장 큰 값이다."
+  }
+];
+
+var MODULES = [
+  {id:"core", nm:"core", grade:"core", pkg:"mproc-core", steps:[],
+   role:"데이터 계약, 프로토콜, 예외, 해시 규칙, 테스트용 페이크.", solo:"모두가 공유하는 유일한 의존. 로직은 넣지 않는다."},
+  {id:"providers", nm:"providers", grade:"A", pkg:"mproc-providers", steps:[4],
+   role:"모델 호출 어댑터. cloud / selfhosted / service 세 창구를 같은 출력으로 맞춘다.",
+   solo:"단독 용도 — 비용·지연 계측이 붙은 통합 LLM/VLM 클라이언트"},
+  {id:"runner", nm:"runner", grade:"A", pkg:"mproc-runner", steps:[4],
+   role:"동시성·재시도·레이트리밋·캐시·체크포인트·예산 상한. 4단계를 감싼다.",
+   solo:"단독 용도 — 임의의 배치 LLM 잡에 대한 실행 엔진"},
+  {id:"parsers", nm:"parsers", grade:"A", pkg:"mproc-toolkit", steps:[5],
+   role:"응답 원문에서 구조화된 값을 꺼낸다. JSON·정규식·코드블록 추출.",
+   solo:"단독 용도 — LLM 출력에서 JSON 안전하게 뽑기"},
+  {id:"media", nm:"media", grade:"B", pkg:"mproc-toolkit", steps:[2],
+   role:"이미지·비디오 로딩, 리사이즈, 인코딩, sha256 캐시.",
+   solo:"단독 용도 — VLM 이미지 전처리와 해상도 상한"},
+  {id:"prompts", nm:"prompts", grade:"B", pkg:"mproc-toolkit", steps:[3],
+   role:"Jinja2 템플릿, 변수 바인딩, 버전 태그, few-shot 조립.",
+   solo:"단독 용도 — 프롬프트 파일 버전 관리"},
+  {id:"scorers", nm:"scorers", grade:"B", pkg:"mproc-eval", steps:[6],
+   role:"채점. rule / text / vlm / judge / safety 다섯 갈래.",
+   solo:"safety 세트만 단독 수요 — 프로덕션 가드레일(PII·거절·독성 탐지)"},
+  {id:"datasets", nm:"datasets", grade:"C", pkg:"mproc-eval", steps:[1],
+   role:"테스트 케이스 로딩·검증·샘플링·분할.", solo:""},
+  {id:"storage", nm:"storage", grade:"C", pkg:"mproc-eval", steps:[7],
+   role:"manifest + 레코드(JSONL/Parquet) + 인덱스 + 아티팩트.", solo:""},
+  {id:"aggregators", nm:"aggregators", grade:"C", pkg:"mproc-eval", steps:[8],
+   role:"케이스 점수 → 실행 지표. 부트스트랩 신뢰구간, 슬라이스 분해.", solo:""},
+  {id:"reporting", nm:"reporting", grade:"C", pkg:"mproc-eval", steps:[9],
+   role:"리더보드, HTML 리포트, 실행 간 diff.", solo:""},
+  {id:"gates", nm:"gates", grade:"C", pkg:"mproc-eval", steps:[9],
+   role:"임계값·드리프트·회귀 판정 → CI exit code.", solo:""},
+  {id:"experiments", nm:"experiments", grade:"C", pkg:"mproc-eval", steps:[],
+   role:"스윕 정의, 실행 계획, 결과 비교. 공정 전체를 여러 번 돌린다.",
+   solo:"runner를 직접 부르는 것이 허용된 예외 2개 중 하나"},
+  {id:"config", nm:"config", grade:"core", pkg:"mproc-eval", steps:[],
+   role:"YAML → 생성자 인자 번역기.", solo:"주변부 — 다른 모듈은 config의 존재를 모른다"},
+  {id:"registry", nm:"registry", grade:"core", pkg:"mproc-eval", steps:[],
+   role:"이름 → 구현 매핑.", solo:"주변부 — 선택적 편의 기능. 없어도 클래스를 직접 import 하면 된다"},
+  {id:"observability", nm:"observability", grade:"core", pkg:"mproc-eval", steps:[],
+   role:"구조적 로깅, 진행률, 비용 집계.", solo:"주변부 — 각 모듈은 stdlib logging만 쓰고 이걸 모른다"}
+];
+
+var GRADES = [
+  {k:"A", t:"등급 A · 외부 수요 높음", d:"평가와 무관하게 쓸 데가 많다. 문서·예제·안정 API를 여기 몰아준다"},
+  {k:"B", t:"등급 B · 중간", d:"쓸 데는 있지만 공개 비용은 절반만"},
+  {k:"C", t:"등급 C · 평가 전용", d:"경계만 지키고 공개 다듬기는 생략"},
+  {k:"core", t:"core · 주변부", d:"모두가 공유하는 것과, 아무도 의존하지 않는 것"}
+];
+
+var ROAD = [
+  {m:"M0", s:"완료", t:"워크스페이스 뼈대", p:"uv workspace, pyproject 5개, core 타입 15 · 프로토콜 10 · 예외 8 · 캐시 열쇠 · 페이크, 경계 계약 3개, CI. 아직 모델을 부르지 않는다 — 뼈대와 약속만.", d:"테스트 34 통과 · 계약 3 KEPT · core 단독 설치 후 25개 통과", done:true},
+  {m:"M1", s:"다음", t:"단독 사용 증명", p:"providers(cloud 1종) + runner 엔진 + parsers. core[testing] 페이크는 M0에서 이미 들어갔다.", d:"§4 스니펫 3개가 다른 패키지 설치 없이 실행됨", now:true},
+  {m:"M2", s:"", t:"첫 소비자", p:"datasets + storage + exact_match + cli run. 공정 1→7이 처음으로 이어진다.", d:"10케이스 end-to-end, 중단 후 재개 확인"},
+  {m:"M3", s:"", t:"어댑터 확장", p:"selfhosted, service, media + VLM 케이스. 공정 2단계가 켜진다.", d:"같은 설정으로 3종 프로바이더 교체 실행"},
+  {m:"M4", s:"", t:"채점 확대", p:"나머지 parsers/scorers, aggregators. 공정 8단계가 붙는다.", d:"지표에 부트스트랩 신뢰구간이 붙음"},
+  {m:"M5", s:"", t:"리포팅 · 게이트", p:"reporting, gates, baseline, CI 워크플로. 공정 9단계가 닫힌다.", d:"두 실행 비교 → 깨진 케이스 목록, 회귀 시 CI 실패"},
+  {m:"M6", s:"", t:"실험 · 안전성", p:"experiments sweep, judge, safety 세트.", d:"프롬프트 A/B 승자 자동 판정"}
+];
+
+/* ---------------- helpers ---------------- */
+function el(t, c, txt){ var e=document.createElement(t); if(c) e.className=c; if(txt!=null) e.textContent=txt; return e; }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function modOf(id){ for(var i=0;i<MODULES.length;i++) if(MODULES[i].id===id) return MODULES[i]; return null; }
+
+/* ---------------- rail ---------------- */
+var railEl = document.getElementById("rail");
+var current = 0;
+
+function buildRail(){
+  railEl.innerHTML = "";
+  var group = null;
+  STEPS.forEach(function(s, i){
+    if(s.replay && !group){ group = el("div","group"); railEl.appendChild(group); }
+    else if(!s.replay && group){ group = null; }
+    var host = group || railEl;
+    if(host === railEl && i > 0) railEl.appendChild(el("span","chev","›"));
+    else if(group && host.children.length > 0) group.appendChild(el("span","chev","›"));
+
+    var b = el("button", "station" + (s.paid ? " paid" : ""));
+    b.type = "button";
+    b.innerHTML = '<span class="no"><span class="dot"></span>' + (s.paid ? "유료 " : "") + "STEP " + s.no + '</span>' +
+                  '<span class="nm">' + esc(s.nm) + '</span>' +
+                  '<span class="ko">' + esc(s.ko) + '</span>';
+    b.addEventListener("click", function(){ select(i); });
+    host.appendChild(b);
+  });
+}
+
+function renderDetail(){
+  var s = STEPS[current];
+  var d = document.getElementById("detail");
+  var modChips = s.mods.map(function(m){
+    return '<button class="chip" type="button" data-mod="' + m + '">부품 · ' + esc(m) + ' ↗</button>';
+  }).join("");
+
+  var sub = "";
+  if(s.sub){
+    var rows = s.sub.rows.map(function(r){ return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("");
+    sub = '<div class="subcard"><h5>' + esc(s.sub.title) + '</h5>' +
+          '<p style="font-size:13.5px;color:var(--ink-2);margin-bottom:10px">' + esc(s.sub.lead) + '</p>' +
+          '<table>' + rows + '</table></div>';
+  }
+
+  d.innerHTML =
+    '<div class="detail-head">' +
+      '<span class="stepno">STEP ' + s.no + " / 9</span>" +
+      '<div class="titles"><h3>' + esc(s.nm) + " — " + esc(s.ko) + "</h3>" +
+      '<p class="sum">' + esc(s.sum) + "</p>" +
+      '<div class="metaline">' +
+        '<span class="chip">패키지 · ' + esc(s.pkg) + "</span>" + modChips +
+        '<span class="chip ' + (s.paid ? "paid" : "free") + '">' + (s.paid ? "돈과 시간이 든다" : "비용 0") + "</span>" +
+      "</div></div>" +
+    "</div>" +
+    '<div class="io">' +
+      '<div><h4>들어오는 것</h4><p class="cap">' + esc(s.inCap) + '</p><pre id="pre-in"></pre></div>' +
+      '<div class="arrow" aria-hidden="true">→</div>' +
+      '<div><h4>나가는 것</h4><p class="cap">' + esc(s.outCap) + '</p><pre id="pre-out"></pre></div>' +
+    "</div>" +
+    '<div class="why">' +
+      "<div><h4>왜 이 단계가 필요한가</h4><ul>" + s.why.map(function(w){ return "<li>" + w + "</li>"; }).join("") + "</ul>" + sub + "</div>" +
+      '<div><h4>기억할 것</h4><div class="note">' + s.note + "</div></div>" +
+    "</div>" +
+    '<div class="stepnav">' +
+      '<button type="button" id="prev"' + (current === 0 ? " disabled" : "") + ">← 이전 단계</button>" +
+      '<span class="count">' + s.no + " / 9 · 방향키로도 이동</span>" +
+      '<button type="button" id="next"' + (current === STEPS.length - 1 ? " disabled" : "") + ">다음 단계 →</button>" +
+    "</div>";
+
+  document.getElementById("pre-in").textContent = s.inCode;
+  document.getElementById("pre-out").textContent = s.outCode;
+  document.getElementById("prev").addEventListener("click", function(){ select(current - 1); });
+  document.getElementById("next").addEventListener("click", function(){ select(current + 1); });
+  Array.prototype.forEach.call(d.querySelectorAll("[data-mod]"), function(btn){
+    btn.addEventListener("click", function(){ showModule(btn.getAttribute("data-mod")); });
+  });
+}
+
+function select(i){
+  if(i < 0 || i >= STEPS.length) return;
+  current = i;
+  var buttons = railEl.querySelectorAll(".station");
+  Array.prototype.forEach.call(buttons, function(b, idx){
+    if(idx === i){ b.setAttribute("aria-current","true"); b.scrollIntoView({block:"nearest", inline:"nearest"}); }
+    else b.removeAttribute("aria-current");
+  });
+  renderDetail();
+}
+
+/* ---------------- parts ---------------- */
+function buildParts(filter){
+  var host = document.getElementById("parts");
+  host.innerHTML = "";
+  GRADES.forEach(function(g){
+    var list = MODULES.filter(function(m){ return m.grade === g.k; });
+    if(!list.length) return;
+    if(filter !== "all" && filter !== g.k) return;
+    var head = el("div","gradehead");
+    head.innerHTML = '<span class="g">' + esc(g.k.toUpperCase()) + '</span><h3>' + esc(g.t) + '</h3><p>' + esc(g.d) + "</p>";
+    host.appendChild(head);
+    var grid = el("div","grid");
+    list.forEach(function(m){
+      var card = el("div","card");
+      card.id = "card-" + m.id;
+      var stepChips = m.steps.length
+        ? m.steps.map(function(n){
+            var st = STEPS[n-1];
+            return '<button class="chip" type="button" data-step="' + n + '">공정 ' + n + "단계 · " + esc(st.nm) + " ↗</button>";
+          }).join("")
+        : '<span class="chip">공정 밖 — 감싸거나 주변부</span>';
+      card.innerHTML =
+        '<span class="nm">' + esc(m.nm) + "</span>" +
+        '<p class="role">' + esc(m.role) + "</p>" +
+        '<div class="row"><span class="chip">' + esc(m.pkg) + "</span>" + stepChips + "</div>" +
+        (m.solo ? '<p class="solo">' + (m.grade === "A" || m.grade === "B" ? "<b>단독</b> " : "") + esc(m.solo) + "</p>" : "");
+      grid.appendChild(card);
+    });
+    host.appendChild(grid);
+  });
+  Array.prototype.forEach.call(host.querySelectorAll("[data-step]"), function(btn){
+    btn.addEventListener("click", function(){
+      showTab("flow");
+      select(parseInt(btn.getAttribute("data-step"), 10) - 1);
+    });
+  });
+}
+
+function showModule(id){
+  showTab("parts");
+  buildParts("all");
+  setFilter("all");
+  var card = document.getElementById("card-" + id);
+  if(!card) return;
+  Array.prototype.forEach.call(document.querySelectorAll(".card.is-focus"), function(c){ c.classList.remove("is-focus"); });
+  card.classList.add("is-focus");
+  card.scrollIntoView({behavior:"smooth", block:"center"});
+}
+
+function setFilter(f){
+  Array.prototype.forEach.call(document.querySelectorAll("#filters button"), function(b){
+    b.setAttribute("aria-pressed", b.getAttribute("data-f") === f ? "true" : "false");
+  });
+}
+document.getElementById("filters").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  var f = b.getAttribute("data-f");
+  setFilter(f); buildParts(f);
+});
+
+/* ---------------- roadmap ---------------- */
+(function buildRoad(){
+  var host = document.getElementById("track");
+  ROAD.forEach(function(r){
+    var row = el("div","ms" + (r.now ? " now" : "") + (r.done ? " is-done" : ""));
+    row.innerHTML =
+      '<div class="tag">' + esc(r.m) + (r.s ? "<small>" + esc(r.s) + "</small>" : "") + "</div>" +
+      "<div><h4>" + esc(r.t) + "</h4><p>" + esc(r.p) + "</p>" +
+      '<p class="done"><span>완료 기준</span>' + esc(r.d) + "</p></div>";
+    host.appendChild(row);
+  });
+})();
+
+/* ---------------- tabs ---------------- */
+var TABS = ["flow","parts","bounds","road"];
+function showTab(key){
+  TABS.forEach(function(k){
+    var t = document.getElementById("tab-" + k), p = document.getElementById("panel-" + k);
+    var on = (k === key);
+    t.setAttribute("aria-selected", on ? "true" : "false");
+    p.hidden = !on;
+  });
+  try{ localStorage.setItem("mproc-map-tab", key); }catch(e){}
+}
+TABS.forEach(function(k){
+  document.getElementById("tab-" + k).addEventListener("click", function(){ showTab(k); });
+});
+
+document.addEventListener("keydown", function(e){
+  if(document.getElementById("panel-flow").hidden) return;
+  var tag = (e.target.tagName || "").toLowerCase();
+  if(tag === "input" || tag === "textarea") return;
+  if(e.key === "ArrowRight"){ select(current + 1); }
+  else if(e.key === "ArrowLeft"){ select(current - 1); }
+});
+
+/* ---------------- init ---------------- */
+buildRail();
+select(0);
+buildParts("all");
+(function restore(){
+  var k = null;
+  try{ k = localStorage.getItem("mproc-map-tab"); }catch(e){}
+  if(k && TABS.indexOf(k) >= 0) showTab(k); else showTab("flow");
+})();
+</script>
+</body>
+</html>

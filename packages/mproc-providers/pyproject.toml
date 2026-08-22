@@ -1,0 +1,21 @@
+[project]
+name = "mproc-providers"
+version = "0.1.0.dev0"
+description = "모델 호출 어댑터 — cloud / selfhosted / service"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = ["mproc-core"]
+
+[project.optional-dependencies]
+anthropic  = ["anthropic>=0.40"]
+openai     = ["openai>=1.50"]
+google     = ["google-genai>=0.3"]
+selfhosted = ["httpx>=0.27"]   # OpenAI 호환 엔드포인트는 SDK가 필요 없다
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mproc"]

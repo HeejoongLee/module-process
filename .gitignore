@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+uv.lock.bak
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+dist/
+build/
+*.egg-info/
+.cache/
+.media/
+runs/
+
+# 게시용 중간 산출물 (아티팩트 래퍼 제거본)
+.build/

@@ -1,0 +1,136 @@
+# ModeulProcess 워크스페이스 루트.
+# 이 파일 자체는 배포되지 않는다(package = false). 배포 단위는 packages/ 아래 5개다.
+
+[project]
+name = "modeulprocess"
+version = "0.1.0.dev0"
+description = "LLM/VLM 평가·테스트 모듈 워크스페이스"
+requires-python = ">=3.11"
+dependencies = [
+    "mproc-core",
+    "mproc-providers",
+    "mproc-runner",
+    "mproc-toolkit",
+    "mproc-eval",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+mproc-core      = { workspace = true }
+mproc-providers = { workspace = true }
+mproc-runner    = { workspace = true }
+mproc-toolkit   = { workspace = true }
+mproc-eval      = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "import-linter>=2.0",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+asyncio_mode = "auto"
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+# ---------------------------------------------------------------------------
+# 부품 경계 계약. 사람 규율이 아니라 CI가 강제한다.  검사: uv run lint-imports
+#
+# .importlinter 파일이 아니라 여기 두는 이유: TOML은 항상 UTF-8로 읽히지만
+# .importlinter(ini)는 시스템 로케일로 읽혀 한글 주석이 cp949 환경에서 깨진다.
+# ---------------------------------------------------------------------------
+[tool.importlinter]
+root_packages = [
+    "mproc.core",
+    "mproc.providers",
+    "mproc.runner",
+    "mproc.media",
+    "mproc.prompts",
+    "mproc.parsers",
+    "mproc.datasets",
+    "mproc.scorers",
+    "mproc.storage",
+    "mproc.aggregators",
+    "mproc.gates",
+    "mproc.reporting",
+    "mproc.experiments",
+    "mproc.config",
+    "mproc.registry",
+    "mproc.observability",
+]
+
+[[tool.importlinter.contracts]]
+name = "모듈 간 직접 의존 금지"
+type = "independence"
+modules = [
+    "mproc.providers",
+    "mproc.runner",
+    "mproc.media",
+    "mproc.prompts",
+    "mproc.parsers",
+    "mproc.datasets",
+    "mproc.scorers",
+    "mproc.storage",
+    "mproc.aggregators",
+    "mproc.gates",
+    "mproc.reporting",
+]
+
+[[tool.importlinter.contracts]]
+name = "core는 아무것도 import 하지 않는다"
+type = "forbidden"
+source_modules = ["mproc.core"]
+forbidden_modules = [
+    "mproc.providers",
+    "mproc.runner",
+    "mproc.media",
+    "mproc.prompts",
+    "mproc.parsers",
+    "mproc.datasets",
+    "mproc.scorers",
+    "mproc.storage",
+    "mproc.aggregators",
+    "mproc.gates",
+    "mproc.reporting",
+    "mproc.experiments",
+    "mproc.config",
+    "mproc.registry",
+    "mproc.observability",
+]
+
+[[tool.importlinter.contracts]]
+name = "config, registry, observability는 주변부 - 아무도 의존하지 않는다"
+type = "forbidden"
+source_modules = [
+    "mproc.providers",
+    "mproc.runner",
+    "mproc.media",
+    "mproc.prompts",
+    "mproc.parsers",
+    "mproc.datasets",
+    "mproc.scorers",
+    "mproc.storage",
+    "mproc.aggregators",
+    "mproc.gates",
+    "mproc.reporting",
+    "mproc.experiments",
+]
+forbidden_modules = [
+    "mproc.config",
+    "mproc.registry",
+    "mproc.observability",
+]

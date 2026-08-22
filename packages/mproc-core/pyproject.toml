@@ -1,0 +1,21 @@
+[project]
+name = "mproc-core"
+version = "0.1.0.dev0"
+description = "mproc 계약 — 타입 · 프로토콜 · 예외 · 해시 규칙 · 페이크"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = ["pydantic>=2.7"]
+
+[project.optional-dependencies]
+# 페이크는 추가 런타임 의존이 없다. pytest도 필요 없다.
+# 그래도 extra를 선언해 두는 이유: 설치 의도를 이름으로 남기고,
+# 나중에 픽스처 빌더가 무거워져도 호출부를 바꾸지 않기 위해서다.
+testing = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mproc"]

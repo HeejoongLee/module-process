@@ -1,0 +1,21 @@
+[project]
+name = "mproc-eval"
+version = "0.1.0.dev0"
+description = "평가 하니스 — datasets · scorers · storage · gates · reporting · cli"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = ["mproc-core", "mproc-runner"]
+
+[project.optional-dependencies]
+parquet  = ["pyarrow>=17.0"]
+semantic = ["sentence-transformers>=3.0"]
+hf       = ["datasets>=3.0"]
+all      = ["mproc-eval[parquet,semantic,hf]"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mproc"]

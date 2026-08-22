@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    name: 검사 (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - name: 경계 계약 (import-linter)
+        run: uv run lint-imports
+      - name: 테스트
+        run: uv run pytest
+      - name: 린트
+        run: uv run ruff check .
+
+  isolation:
+    name: 떼어내도 도는가
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # §0의 1순위 목표를 기계가 검사한다.
+      # "다른 패키지 없이 설치되고, 자기 테스트가 통과한다"가 약속이 아니라 게이트여야 한다.
+      - name: core 단독 설치 + 테스트
+        run: |
+          uv venv .venv-iso
+          uv pip install --python .venv-iso ./packages/mproc-core pytest pytest-asyncio
+          .venv-iso/bin/python -m pytest packages/mproc-core/tests -q -o asyncio_mode=auto -o addopts=""
+
+      - name: runner 테스트가 providers 없이 통과하는가
+        run: |
+          uv pip install --python .venv-iso ./packages/mproc-runner
+          .venv-iso/bin/python -m pytest packages/mproc-runner/tests -q -o asyncio_mode=auto -o addopts=""
+
+      - name: providers가 정말 설치되지 않았는지 확인
+        run: |
+          if .venv-iso/bin/python -c "import mproc.providers" 2>/dev/null; then
+            echo "providers가 딸려 들어왔다 — 경계가 깨졌다"; exit 1
+          fi
