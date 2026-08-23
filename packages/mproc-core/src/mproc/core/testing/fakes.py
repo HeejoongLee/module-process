@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from mproc.core.types import GenParams, MediaRef, ModelRequest, ModelResponse, TestCase, Usage
@@ -30,6 +30,9 @@ class FakeProvider:
         latency_ms: 응답에 **기록될** 지연. 실제로 기다리지는 않는다.
         sleep: True면 `latency_ms`만큼 실제로 await 한다. 동시성 테스트용.
         cost_per_call: 호출 1회당 달러. 예산 상한 테스트용.
+        respond: 요청을 보고 답을 만드는 함수. 주면 `responses`보다 우선한다.
+            **호출 순서와 무관하게 같은 요청에 같은 답**이 나오므로,
+            동시 실행 중에도 결과가 흔들리지 않는다. 파이프라인 전체를 돌려볼 때 쓴다.
     """
 
     def __init__(
@@ -44,6 +47,7 @@ class FakeProvider:
         output_tokens: int = 0,
         id: str = "fake",
         finish_reason: str | None = "end_turn",
+        respond: Callable[[ModelRequest], str] | None = None,
     ) -> None:
         self.id = id
         self.responses: list[str] = [responses] if isinstance(responses, str) else list(responses)
@@ -56,6 +60,7 @@ class FakeProvider:
         self.input_tokens = input_tokens
         self.output_tokens = output_tokens
         self.finish_reason = finish_reason
+        self.respond = respond
         self.calls: list[ModelRequest] = []
         """받은 요청 전부. 테스트에서 "무엇을 몇 번 보냈나"를 검증하는 근거."""
 
@@ -75,7 +80,7 @@ class FakeProvider:
         if self.sleep and self.latency_ms:
             await asyncio.sleep(self.latency_ms / 1000)
 
-        text = self.responses[n % len(self.responses)]
+        text = self.respond(req) if self.respond else self.responses[n % len(self.responses)]
         usage = Usage(input_tokens=self.input_tokens, output_tokens=self.output_tokens)
         return ModelResponse(
             text=text,

@@ -1357,11 +1357,14 @@ source = { editable = "packages/mproc-eval" }
 dependencies = [
     { name = "mproc-core" },
     { name = "mproc-runner" },
+    { name = "pyyaml" },
 ]
 
 [package.optional-dependencies]
 all = [
     { name = "datasets" },
+    { name = "mproc-providers" },
+    { name = "mproc-toolkit" },
     { name = "pyarrow" },
     { name = "sentence-transformers" },
 ]
@@ -1371,20 +1374,29 @@ hf = [
 parquet = [
     { name = "pyarrow" },
 ]
+providers = [
+    { name = "mproc-providers" },
+]
 semantic = [
     { name = "sentence-transformers" },
+]
+toolkit = [
+    { name = "mproc-toolkit" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "datasets", marker = "extra == 'hf'", specifier = ">=3.0" },
     { name = "mproc-core", editable = "packages/mproc-core" },
-    { name = "mproc-eval", extras = ["parquet", "semantic", "hf"], marker = "extra == 'all'", editable = "packages/mproc-eval" },
+    { name = "mproc-eval", extras = ["providers", "toolkit", "parquet", "semantic", "hf"], marker = "extra == 'all'", editable = "packages/mproc-eval" },
+    { name = "mproc-providers", marker = "extra == 'providers'", editable = "packages/mproc-providers" },
     { name = "mproc-runner", editable = "packages/mproc-runner" },
+    { name = "mproc-toolkit", marker = "extra == 'toolkit'", editable = "packages/mproc-toolkit" },
     { name = "pyarrow", marker = "extra == 'parquet'", specifier = ">=17.0" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "sentence-transformers", marker = "extra == 'semantic'", specifier = ">=3.0" },
 ]
-provides-extras = ["parquet", "semantic", "hf", "all"]
+provides-extras = ["providers", "toolkit", "parquet", "semantic", "hf", "all"]
 
 [[package]]
 name = "mproc-providers"
@@ -1434,6 +1446,7 @@ name = "mproc-toolkit"
 version = "0.1.0.dev0"
 source = { editable = "packages/mproc-toolkit" }
 dependencies = [
+    { name = "jinja2" },
     { name = "mproc-core" },
 ]
 
@@ -1441,17 +1454,14 @@ dependencies = [
 image = [
     { name = "pillow" },
 ]
-jinja = [
-    { name = "jinja2" },
-]
 
 [package.metadata]
 requires-dist = [
-    { name = "jinja2", marker = "extra == 'jinja'", specifier = ">=3.1" },
+    { name = "jinja2", specifier = ">=3.1" },
     { name = "mproc-core", editable = "packages/mproc-core" },
     { name = "pillow", marker = "extra == 'image'", specifier = ">=10.0" },
 ]
-provides-extras = ["image", "jinja"]
+provides-extras = ["image"]
 
 [[package]]
 name = "multidict"

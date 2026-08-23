@@ -41,4 +41,16 @@ uv run ruff check .    # 린트
 - **M0 워크스페이스 — 완료.** 5개 패키지 골격, `core` 계약, 경계 계약 3개, CI
 - **M1 단독 사용 증명 — 완료.** Anthropic 어댑터 · 실행 엔진 · JSON 파서.
   세 부품이 각각 자기 패키지 하나만 설치한 환경에서 돈다 ([examples/](examples/))
-- **M2 첫 소비자 — 다음.** datasets · storage · 채점기 1개 · `mproc run`
+- **M2 첫 소비자 — 완료.** datasets · prompts · storage · 규칙 채점자 · `mproc run`.
+  10건이 처음부터 끝까지 흐르고, 중단해도 이어할 수 있다
+- **M3 어댑터 확장 — 다음.** 이미지 처리 · 자체 서버 · 서비스 어댑터
+
+## 30초 만에 돌려보기
+
+```bash
+uv sync
+uv run mproc run configs/receipt_smoke.yaml
+```
+
+API 키가 필요 없다. 설정의 페이크 프로바이더가 정규식으로 답을 만들어
+공정 1→7이 이어져 있는지 확인한다. 실제 모델로 바꾸려면 설정에서 프로바이더 두 줄만 고친다.

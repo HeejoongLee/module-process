@@ -1,6 +1,11 @@
-"""mproc.cli — 명령줄 표면. run · replay · sweep · compare · report · gate · baseline.
+"""mproc.cli — 명령줄 표면.
 
-CLI는 mproc-eval에만 있다.
+    mproc run <config>
 
-상태: 골격만. M2에서 채운다.
+CLI는 mproc-eval에만 있다. providers나 runner만 설치한 사용자는 CLI를 받지 않으며,
+받을 이유도 없다.
 """
+
+from mproc.cli.main import main
+
+__all__ = ["main"]

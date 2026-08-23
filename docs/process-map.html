@@ -274,7 +274,7 @@ footer.foot{margin-top:44px; padding-top:18px; border-top:1px solid var(--line);
     <p class="eyebrow">ModeulProcess · 부품 12개 + 완성품 1개</p>
     <h1>모듈 공정도</h1>
     <p class="lede">영수증 한 장이 9단계를 지나며 무엇으로 바뀌는지, 그 자리에 어떤 부품이 끼는지 클릭해서 따라간다. 부품 쪽에서 거꾸로 "나는 어느 공정에 있나"도 확인할 수 있다.</p>
-    <div class="status">현재 상태 · <b>M1 완료</b> — 테스트 110 통과 / 경계 계약 3 KEPT / 스니펫 3개 단독 실행 · 다음 M2</div>
+    <div class="status">현재 상태 · <b>M2 완료</b> — 테스트 169 통과 / 공정 1→7 연결 / 중단 후 재개 확인 · 다음 M3</div>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="보기 전환">
@@ -580,15 +580,15 @@ var MODULES = [
   {id:"media", nm:"media", grade:"B", pkg:"mproc-toolkit", steps:[2],
    role:"이미지·비디오 로딩, 리사이즈, 인코딩, sha256 캐시.",
    solo:"단독 용도 — VLM 이미지 전처리와 해상도 상한"},
-  {id:"prompts", nm:"prompts", grade:"B", pkg:"mproc-toolkit", steps:[3],
+  {id:"prompts", nm:"prompts", built:"M2", grade:"B", pkg:"mproc-toolkit", steps:[3],
    role:"Jinja2 템플릿, 변수 바인딩, 버전 태그, few-shot 조립.",
    solo:"단독 용도 — 프롬프트 파일 버전 관리"},
-  {id:"scorers", nm:"scorers", grade:"B", pkg:"mproc-eval", steps:[6],
+  {id:"scorers", nm:"scorers", built:"M2", grade:"B", pkg:"mproc-eval", steps:[6],
    role:"채점. rule / text / vlm / judge / safety 다섯 갈래.",
    solo:"safety 세트만 단독 수요 — 프로덕션 가드레일(PII·거절·독성 탐지)"},
-  {id:"datasets", nm:"datasets", grade:"C", pkg:"mproc-eval", steps:[1],
+  {id:"datasets", nm:"datasets", built:"M2", grade:"C", pkg:"mproc-eval", steps:[1],
    role:"테스트 케이스 로딩·검증·샘플링·분할.", solo:""},
-  {id:"storage", nm:"storage", grade:"C", pkg:"mproc-eval", steps:[7],
+  {id:"storage", nm:"storage", built:"M2", grade:"C", pkg:"mproc-eval", steps:[7],
    role:"manifest + 레코드(JSONL/Parquet) + 인덱스 + 아티팩트.", solo:""},
   {id:"aggregators", nm:"aggregators", grade:"C", pkg:"mproc-eval", steps:[8],
    role:"케이스 점수 → 실행 지표. 부트스트랩 신뢰구간, 슬라이스 분해.", solo:""},
@@ -596,14 +596,14 @@ var MODULES = [
    role:"리더보드, HTML 리포트, 실행 간 diff.", solo:""},
   {id:"gates", nm:"gates", grade:"C", pkg:"mproc-eval", steps:[9],
    role:"임계값·드리프트·회귀 판정 → CI exit code.", solo:""},
-  {id:"experiments", nm:"experiments", grade:"C", pkg:"mproc-eval", steps:[],
+  {id:"experiments", nm:"experiments", built:"M2", grade:"C", pkg:"mproc-eval", steps:[],
    role:"스윕 정의, 실행 계획, 결과 비교. 공정 전체를 여러 번 돌린다.",
    solo:"runner를 직접 부르는 것이 허용된 예외 2개 중 하나"},
-  {id:"config", nm:"config", grade:"core", pkg:"mproc-eval", steps:[],
+  {id:"config", nm:"config", built:"M2", grade:"core", pkg:"mproc-eval", steps:[],
    role:"YAML → 생성자 인자 번역기.", solo:"주변부 — 다른 모듈은 config의 존재를 모른다"},
-  {id:"registry", nm:"registry", grade:"core", pkg:"mproc-eval", steps:[],
+  {id:"registry", nm:"registry", built:"M2", grade:"core", pkg:"mproc-eval", steps:[],
    role:"이름 → 구현 매핑.", solo:"주변부 — 선택적 편의 기능. 없어도 클래스를 직접 import 하면 된다"},
-  {id:"observability", nm:"observability", grade:"core", pkg:"mproc-eval", steps:[],
+  {id:"observability", nm:"observability", built:"M2", grade:"core", pkg:"mproc-eval", steps:[],
    role:"구조적 로깅, 진행률, 비용 집계.", solo:"주변부 — 각 모듈은 stdlib logging만 쓰고 이걸 모른다"}
 ];
 
@@ -617,8 +617,8 @@ var GRADES = [
 var ROAD = [
   {m:"M0", s:"완료", t:"워크스페이스 뼈대", p:"uv workspace, pyproject 5개, core 타입 15 · 프로토콜 10 · 예외 8 · 캐시 열쇠 · 페이크, 경계 계약 3개, CI. 아직 모델을 부르지 않는다 — 뼈대와 약속만.", d:"테스트 34 통과 · 계약 3 KEPT · core 단독 설치 후 25개 통과", done:true},
   {m:"M1", s:"완료", t:"단독 사용 증명", p:"Anthropic 어댑터 · 실행 엔진(동시성·재시도·캐시·재개·예산) · JSON 파서. 최신 모델이 temperature를 받지 않는다는 것도 여기서 발견했다.", d:"스니펫 3개가 각자 자기 패키지만 설치한 환경에서 실행됨 · CI 게이트", done:true},
-  {m:"M2", s:"다음", t:"첫 소비자", p:"datasets + storage + exact_match + cli run. 공정 1→7이 처음으로 이어진다.", d:"10케이스 end-to-end, 중단 후 재개 확인", now:true},
-  {m:"M3", s:"", t:"어댑터 확장", p:"selfhosted, service, media + VLM 케이스. 공정 2단계가 켜진다.", d:"같은 설정으로 3종 프로바이더 교체 실행"},
+  {m:"M2", s:"완료", t:"첫 소비자", p:"datasets · prompts · storage · 규칙 채점자 6개 · config · registry · cli. 실행 루프는 experiments에 두었다 — runner를 직접 부를 수 있는 유일한 모듈이기 때문이다.", d:"10건 end-to-end · 예산으로 중단 후 재개 시 8건 건너뜀, 중복 0 · CI가 매번 확인", done:true},
+  {m:"M3", s:"다음", t:"어댑터 확장", p:"selfhosted, service, media + VLM 케이스. 공정 2단계가 켜진다.", d:"같은 설정으로 3종 프로바이더 교체 실행", now:true},
   {m:"M4", s:"", t:"채점 확대", p:"나머지 parsers/scorers, aggregators. 공정 8단계가 붙는다.", d:"지표에 부트스트랩 신뢰구간이 붙음"},
   {m:"M5", s:"", t:"리포팅 · 게이트", p:"reporting, gates, baseline, CI 워크플로. 공정 9단계가 닫힌다.", d:"두 실행 비교 → 깨진 케이스 목록, 회귀 시 CI 실패"},
   {m:"M6", s:"", t:"실험 · 안전성", p:"experiments sweep, judge, safety 세트.", d:"프롬프트 A/B 승자 자동 판정"}

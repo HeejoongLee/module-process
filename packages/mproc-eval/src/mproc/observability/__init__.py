@@ -1,4 +1,8 @@
-"""mproc.observability — 구조적 로깅 · 진행률 · 비용 집계. 주변부 — 각 모듈은 stdlib logging만 쓴다.
+"""mproc.observability — 진행률 · 로깅 · 비용 집계. 주변부다.
 
-상태: 골격만. M4에서 채운다.
+각 모듈은 stdlib logging만 쓰고 이 모듈을 모른다. 관측은 밖에서 붙인다.
 """
+
+from mproc.observability.progress import Progress
+
+__all__ = ["Progress"]

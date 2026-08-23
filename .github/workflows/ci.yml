@@ -81,3 +81,41 @@ jobs:
           uv pip list --python .venv-ex | grep mproc
       - name: 스니펫 실행
         run: .venv-ex/bin/python ${{ matrix.example }}
+
+  # 공정 1→7이 실제로 이어지는지 매번 확인한다. 페이크 프로바이더라 비용은 0이다.
+  pipeline:
+    name: end-to-end 연기 테스트
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+
+      - name: 10건 실행
+        run: uv run mproc run configs/receipt_smoke.yaml
+
+      - name: 결과 확인
+        run: |
+          run_id=$(ls runs | head -1)
+          lines=$(wc -l < "runs/$run_id/results.jsonl")
+          echo "레코드 $lines건"
+          test "$lines" -eq 10
+          python -c "
+          import json, sys
+          m = json.load(open(f'runs/$run_id/manifest.json', encoding='utf-8'))
+          t = m['totals']
+          print('totals:', t)
+          assert t['records'] == 10, t
+          assert t['exact_match'] == 0.8, t   # CU 삼성점 2건은 일부러 틀리게 만든 케이스다
+          assert t['parse_failure_rate'] == 0.0, t
+          assert m['code_version'] != 'unknown', m
+          "
+
+      - name: 중단 후 재개
+        run: |
+          run_id=$(ls runs | head -1)
+          uv run mproc run configs/receipt_smoke.yaml --resume "$run_id"
+          lines=$(wc -l < "runs/$run_id/results.jsonl")
+          test "$lines" -eq 10   # 이어해도 중복이 생기지 않는다

@@ -5,11 +5,10 @@ description = "media · prompts · parsers"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary" }
-dependencies = ["mproc-core"]
+dependencies = ["mproc-core", "jinja2>=3.1"]
 
 [project.optional-dependencies]
 image  = ["pillow>=10.0"]
-jinja  = ["jinja2>=3.1"]
 
 [build-system]
 requires = ["hatchling"]

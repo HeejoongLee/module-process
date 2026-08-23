@@ -5,13 +5,19 @@ description = "평가 하니스 — datasets · scorers · storage · gates · r
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary" }
-dependencies = ["mproc-core", "mproc-runner"]
+dependencies = ["mproc-core", "mproc-runner", "pyyaml>=6.0"]
+
+[project.scripts]
+mproc = "mproc.cli.main:main"
 
 [project.optional-dependencies]
+# 설정 파일에서 이 기능들을 쓰려면 필요하다. registry가 필요할 때만 불러온다.
+providers = ["mproc-providers"]
+toolkit   = ["mproc-toolkit"]
 parquet  = ["pyarrow>=17.0"]
 semantic = ["sentence-transformers>=3.0"]
 hf       = ["datasets>=3.0"]
-all      = ["mproc-eval[parquet,semantic,hf]"]
+all      = ["mproc-eval[providers,toolkit,parquet,semantic,hf]"]
 
 [build-system]
 requires = ["hatchling"]

@@ -50,3 +50,14 @@ def test_빌더():
 def test_빈_응답목록은_거부한다():
     with pytest.raises(ValueError):
         FakeProvider(responses=[])
+
+
+async def test_요청을_보고_답을_만들_수_있다():
+    """호출 순서와 무관하게 결정적이다 — 동시 실행 중에도 결과가 흔들리지 않는다."""
+    p = FakeProvider(respond=lambda req: f"답: {req.prompt[::-1]}")
+    a = await p.generate(make_request(prompt="가나다"))
+    b = await p.generate(make_request(prompt="라마바"))
+    c = await p.generate(make_request(prompt="가나다"))
+    assert a.text == "답: 다나가"
+    assert b.text == "답: 바마라"
+    assert c.text == a.text

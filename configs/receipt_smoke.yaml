@@ -1,0 +1,65 @@
+# 연기 테스트 — API 키 없이 공정 1→7이 전부 도는지 확인한다.
+#
+#   mproc run configs/receipt_smoke.yaml
+#
+# 프로바이더만 바꾸면 그대로 실제 모델 실행이 된다(아래 주석 참조).
+# 이 YAML을 읽는 것은 config 모듈뿐이고, 나머지 부품은 여기서 나온 생성자 인자만 받는다.
+
+run:
+  name: receipt-smoke
+  seed: 42
+  max_cost_usd: 1.00
+  concurrency: 4
+  cache_dir: .cache/receipt
+  cache_mode: read_write
+  output_dir: runs
+
+dataset:
+  type: jsonl
+  path: data/qa/receipt_golden_v4.jsonl
+  # version은 데이터 옆 사이드카(receipt_golden_v4.meta.json)에 있다.
+  # 버전이 데이터와 함께 움직여야 나중에 "어떤 문제집이었나"를 잃지 않는다.
+
+provider:
+  # 가짜 모델. script는 "정규식 → 응답" 매핑이고, 호출 순서와 무관하게 결정적이다.
+  # 규칙은 위에서부터 먼저 맞는 것이 이긴다.
+  type: fake
+  latency_ms: 20
+  cost_per_call: 0.004
+  script:
+    # CU 삼성점만 총액을 못 읽는 모델 — 채점이 실제로 뭔가를 잡아내는지 보려고 넣었다
+    'CU 삼성점\n(\d{4}-\d{2}-\d{2})[\s\S]*?합계 (\d+)': |-
+      ```json
+      {"merchant": "CU 삼성점", "date": "\1", "total": 0}
+      ```
+    # 나머지는 제대로 읽는다. 코드블록으로 감싸서 파서도 함께 시험한다.
+    '영수증:\n(.+?)\n(\d{4}-\d{2}-\d{2})[\s\S]*?합계 (\d+)': |-
+      네, 추출 결과입니다.
+
+      ```json
+      {"merchant": "\1", "date": "\2", "total": \3}
+      ```
+
+  # 실제 모델로 바꾸려면 위를 지우고 아래 두 줄만 두면 된다.
+  # type: cloud.anthropic
+  # model: claude-sonnet-5        # api_key는 ANTHROPIC_API_KEY 환경변수로
+
+prompt:
+  template: prompts/receipt/v1.jinja
+  # version을 생략하면 경로에서 딴다 → receipt/v1
+
+params:
+  temperature: 0
+  max_tokens: 512
+
+parser:
+  type: json
+
+scorers:
+  - exact_match          # JSON 전체가 정답과 같은가
+  - type: field_exact    # 필드별로 몇 개 맞았나 (총액만 틀리면 0.667)
+  - parse_ok             # 이 비율이 parse_failure_rate가 되고 게이트 항목이 된다
+  - type: latency_budget
+    limit_ms: 5000
+
+# gate는 M5에서 붙는다.
