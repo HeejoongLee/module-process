@@ -1,6 +1,9 @@
-"""mproc.providers.selfhosted — 자체 호스팅 어댑터 — vLLM · TGI · LM Studio · Ollama.
+"""mproc.providers.selfhosted — 우리 서버에서 돌리는 모델.
 
-대부분 OpenAI 호환 API를 노출하므로 어댑터 1개로 셋을 덮는다.
-
-상태: 골격만. M3에서 채운다.
+vLLM · TGI · LM Studio · Ollama는 대부분 OpenAI 호환 API를 노출한다.
+그래서 어댑터 1개로 넷을 덮는다.
 """
+
+from mproc.providers.selfhosted.openai_compat import OllamaProvider, OpenAICompatProvider
+
+__all__ = ["OpenAICompatProvider", "OllamaProvider"]

@@ -119,3 +119,8 @@ jobs:
           uv run mproc run configs/receipt_smoke.yaml --resume "$run_id"
           lines=$(wc -l < "runs/$run_id/results.jsonl")
           test "$lines" -eq 10   # 이어해도 중복이 생기지 않는다
+
+      # M3의 완료 기준. 설정에서 provider 블록만 바꿔 3종을 갈아끼운다.
+      # 로컬 스텁 서버가 vLLM과 우리 서비스를 흉내 내므로 외부 의존이 없다.
+      - name: 프로바이더 3종 교체
+        run: uv run python examples/04_provider_swap.py

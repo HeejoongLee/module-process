@@ -43,7 +43,9 @@ uv run ruff check .    # 린트
   세 부품이 각각 자기 패키지 하나만 설치한 환경에서 돈다 ([examples/](examples/))
 - **M2 첫 소비자 — 완료.** datasets · prompts · storage · 규칙 채점자 · `mproc run`.
   10건이 처음부터 끝까지 흐르고, 중단해도 이어할 수 있다
-- **M3 어댑터 확장 — 다음.** 이미지 처리 · 자체 서버 · 서비스 어댑터
+- **M3 어댑터 확장 — 완료.** media(리사이즈·지문·캐시) · selfhosted(vLLM/TGI/LM Studio/Ollama)
+  · service(우리 서비스 블랙박스). 설정의 provider 블록만 바꿔 3종을 갈아끼운다
+- **M4 채점 확대 — 다음.** 나머지 파서·채점자 · 집계(신뢰구간·태그별 분해)
 
 ## 30초 만에 돌려보기
 

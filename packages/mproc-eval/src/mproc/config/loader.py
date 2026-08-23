@@ -64,6 +64,7 @@ class Config(BaseModel):
     dataset: dict[str, Any]
     provider: dict[str, Any]
     prompt: dict[str, Any]
+    media: dict[str, Any] | None = None  # 케이스에 이미지가 있을 때만
     params: dict[str, Any] = Field(default_factory=dict)
     parser: dict[str, Any] | None = Field(default_factory=lambda: {"type": "json"})
     scorers: list[Any] = Field(default_factory=list)

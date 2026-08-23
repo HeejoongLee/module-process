@@ -26,6 +26,7 @@ from mproc.experiments import run_pipeline
 from mproc.observability import Progress
 from mproc.registry import (
     build_dataset_source,
+    build_media_store,
     build_parser,
     build_provider,
     build_renderer,
@@ -74,6 +75,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     provider = build_provider(cfg.provider)
     parser = build_parser(cfg.parser)
     scorers = build_scorers(cfg.scorers)
+    needs_media = any(c.media for c in dataset.cases)
+    media_store = build_media_store(cfg.media or ({} if needs_media else None))
 
     engine = Engine(
         provider=provider,
@@ -121,6 +124,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     _line("프로바이더", manifest.provider["id"])
     _line("프롬프트", manifest.prompt_version or "-")
     _line("채점자", ", ".join(getattr(s, "name", "?") for s in scorers) or "없음")
+    if media_store is not None:
+        _line("미디어", f"긴 변 상한 {media_store.max_edge}px · 캐시 {media_store.cache_dir}")
     if engine.budget.max_usd:
         _line("예산 상한", f"${engine.budget.max_usd:.2f}")
     _line("실행 ID", run_id + ("  (이어하기)" if args.resume else ""))
@@ -147,6 +152,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             parser=parser,
             scorers=scorers,
             params=GenParams(**cfg.params),
+            media_store=media_store,
             resume=bool(args.resume),
         )
     )

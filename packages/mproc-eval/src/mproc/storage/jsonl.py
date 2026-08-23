@@ -59,6 +59,29 @@ def utcnow() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def _without_media_bytes(record: CaseRecord) -> CaseRecord:
+    """이미지 바이트는 기록에서 뺀다. **지문과 크기는 남긴다.**
+
+    500건 × 200KB를 base64로 부풀려 한 줄씩 적으면 results.jsonl이 수백 MB가 되고,
+    grep도 diff도 못 하게 된다. 원본은 데이터셋이 가리키는 자리에 그대로 있고,
+    sha256이 "그때 그 이미지가 맞는가"에 답한다.
+    """
+    if not record.request.media:
+        return record
+    media = [
+        m.model_copy(
+            update={
+                "data": None,
+                "meta": {**m.meta, "stored_bytes": len(m.data) if m.data else 0},
+            }
+        )
+        for m in record.request.media
+    ]
+    return record.model_copy(
+        update={"request": record.request.model_copy(update={"media": media})}
+    )
+
+
 class JsonlStore:
     """`core.ResultStore` 프로토콜 구현.
 
@@ -99,7 +122,7 @@ class JsonlStore:
     def append(self, record: CaseRecord) -> None:
         if self._file is None:
             raise RuntimeError("open_run을 먼저 불러야 한다")
-        self._file.write(record.model_dump_json() + "\n")
+        self._file.write(_without_media_bytes(record).model_dump_json() + "\n")
         # 죽는 순간까지 쓴 것은 남아야 한다. 버퍼에 두면 그게 통째로 사라진다.
         self._file.flush()
         os.fsync(self._file.fileno())

@@ -16,6 +16,7 @@ from mproc.core import ContractViolation
 
 __all__ = [
     "build_dataset_source",
+    "build_media_store",
     "build_provider",
     "build_renderer",
     "build_parser",
@@ -71,7 +72,22 @@ def build_provider(spec: dict[str, Any]) -> Any:
         mod = _require("mproc.providers.cloud", "mproc-providers[anthropic]")
         return mod.AnthropicProvider(**kwargs)
 
-    raise ContractViolation(f"모르는 프로바이더: {type_} (지원: cloud.anthropic, fake)")
+    if type_ in ("selfhosted.openai_compat", "selfhosted.vllm", "selfhosted.tgi"):
+        mod = _require("mproc.providers.selfhosted", "mproc-providers[selfhosted]")
+        return mod.OpenAICompatProvider(**kwargs)
+
+    if type_ == "selfhosted.ollama":
+        mod = _require("mproc.providers.selfhosted", "mproc-providers[selfhosted]")
+        return mod.OllamaProvider(**kwargs)
+
+    if type_ == "service.http_endpoint":
+        mod = _require("mproc.providers.service", "mproc-providers[service]")
+        return mod.HttpEndpointProvider(**kwargs)
+
+    raise ContractViolation(
+        f"모르는 프로바이더: {type_} (지원: cloud.anthropic, "
+        "selfhosted.openai_compat, selfhosted.ollama, service.http_endpoint, fake)"
+    )
 
 
 def _fake_provider(
@@ -113,6 +129,19 @@ def _fake_provider(
         cost_per_call=cost_per_call,
         **kw,
     )
+
+
+# --------------------------------------------------------------------- 미디어
+
+
+def build_media_store(spec: dict[str, Any] | None) -> Any:
+    """케이스에 미디어가 있으면 필요하다. 없으면 None을 돌려준다."""
+    if not spec:
+        return None
+    kwargs = dict(spec)
+    kwargs.pop("type", None)  # 지금은 하나뿐이라 type을 안 적어도 된다
+    mod = _require("mproc.media", "mproc-toolkit[image]")
+    return mod.MediaLoader(**kwargs)
 
 
 # --------------------------------------------------------------------- 프롬프트

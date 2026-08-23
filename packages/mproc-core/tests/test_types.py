@@ -105,3 +105,14 @@ def test_예외는_자기_상태코드를_안다():
     assert AuthError("키가 틀렸다").status_code == 401
     assert ProviderError("알 수 없음").status_code is None
     assert RateLimitError("사설 게이트웨이", status_code=529).status_code == 529
+
+
+def test_이미지_바이트가_들어도_JSON으로_저장된다():
+    """UTF-8이 아닌 바이트는 base64로 나간다. 없으면 VLM 레코드를 저장조차 못 한다."""
+    jpeg_magic = bytes([0xFF, 0xD8, 0xFF])
+    payload = MediaPayload(mime="image/jpeg", data=jpeg_magic, sha256="abc")
+    req = ModelRequest(prompt="이 영수증을 읽어줘", media=[payload])
+
+    again = ModelRequest.model_validate_json(req.model_dump_json())
+    assert again.media[0].data == jpeg_magic
+    assert again.media[0].sha256 == "abc"

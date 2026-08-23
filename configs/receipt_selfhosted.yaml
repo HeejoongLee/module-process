@@ -1,0 +1,49 @@
+# receipt-selfhosted — receipt_smoke.yaml과 provider 블록만 다르다. 나머지는 한 글자도 같다.
+#
+#   mproc run configs/receipt_smoke.yaml
+#
+# 프로바이더만 바꾸면 그대로 실제 모델 실행이 된다(아래 주석 참조).
+# 이 YAML을 읽는 것은 config 모듈뿐이고, 나머지 부품은 여기서 나온 생성자 인자만 받는다.
+
+run:
+  name: receipt-selfhosted
+  seed: 42
+  max_cost_usd: 1.00
+  concurrency: 4
+  cache_dir: .cache/receipt-selfhosted
+  cache_mode: read_write
+  output_dir: runs
+
+dataset:
+  type: jsonl
+  path: data/qa/receipt_golden_v4.jsonl
+  # version은 데이터 옆 사이드카(receipt_golden_v4.meta.json)에 있다.
+  # 버전이 데이터와 함께 움직여야 나중에 "어떤 문제집이었나"를 잃지 않는다.
+
+provider:
+  # 우리 서버의 vLLM / TGI / LM Studio. 셋 다 OpenAI 호환 API를 노출하므로 어댑터는 하나다.
+  # examples/04_provider_swap.py 가 이 주소에 스텁 서버를 띄운다.
+  type: selfhosted.openai_compat
+  base_url: ${VLLM_URL:-http://127.0.0.1:8731/v1}
+  model: qwen2.5-vl-7b
+  gpu_usd_per_hour: 3.60      # 토큰은 공짜여도 GPU 시간은 공짜가 아니다
+
+prompt:
+  template: prompts/receipt/v1.jinja
+  # version을 생략하면 경로에서 딴다 → receipt/v1
+
+params:
+  temperature: 0
+  max_tokens: 512
+
+parser:
+  type: json
+
+scorers:
+  - exact_match          # JSON 전체가 정답과 같은가
+  - type: field_exact    # 필드별로 몇 개 맞았나 (총액만 틀리면 0.667)
+  - parse_ok             # 이 비율이 parse_failure_rate가 되고 게이트 항목이 된다
+  - type: latency_budget
+    limit_ms: 5000
+
+# gate는 M5에서 붙는다.

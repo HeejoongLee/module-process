@@ -5,6 +5,7 @@
 
 from mproc.registry.registry import (
     build_dataset_source,
+    build_media_store,
     build_parser,
     build_provider,
     build_renderer,
@@ -13,6 +14,7 @@ from mproc.registry.registry import (
 
 __all__ = [
     "build_dataset_source",
+    "build_media_store",
     "build_provider",
     "build_renderer",
     "build_parser",

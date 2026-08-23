@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = [
     # 1층 — 모델 호출
@@ -45,6 +45,11 @@ class MediaPayload(BaseModel):
 
     providers는 media 모듈을 import 하지 않고 이 타입만 받는다 — 경계의 핵심.
     """
+
+    # 이미지 바이트는 UTF-8이 아니다. base64로 직렬화하지 않으면 이 타입이 든 것을
+    # **JSON으로 저장조차 할 수 없다** — ModelRequest·CaseRecord를 덤프할 때도 마찬가지다.
+    # (실제 저장에서는 바이트를 아예 빼고 지문만 남긴다. storage 쪽 주석 참조.)
+    model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
 
     mime: str  # image/png, image/jpeg ...
     data: bytes | None = None  # 인라인 바이트
