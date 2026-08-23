@@ -166,28 +166,48 @@ def build_parser(spec: dict[str, Any] | None) -> Any:
     if not spec:
         return None
     type_, kwargs = _split(spec)
-    if type_ in ("json", "json_parser"):
-        mod = _require("mproc.parsers", "mproc-toolkit")
-        return mod.JsonParser(**kwargs)
-    raise ContractViolation(f"모르는 파서: {type_} (지원: json)")
+    mod = _require("mproc.parsers", "mproc-toolkit")
+    parsers = {
+        "json": "JsonParser",
+        "json_parser": "JsonParser",
+        "regex": "RegexParser",
+        "code": "CodeParser",
+    }
+    if type_ not in parsers:
+        raise ContractViolation(
+            f"모르는 파서: {type_} (지원: {', '.join(sorted(set(parsers)))})"
+        )
+    return getattr(mod, parsers[type_])(**kwargs)
 
 
 # --------------------------------------------------------------------- 채점자
 
 
 _SCORERS: dict[str, str] = {
+    # rule - 비용 0
     "exact_match": "ExactMatch",
     "field_exact": "FieldExact",
     "contains": "Contains",
     "regex": "RegexMatch",
     "latency_budget": "LatencyBudget",
     "parse_ok": "ParseOk",
+    "numeric_tolerance": "NumericTolerance",
+    "json_schema": "JsonSchema",
+    # text - 정답이 문장일 때
+    "edit_similarity": "EditSimilarity",
+    "rouge_l": "RougeL",
+    "token_f1": "TokenF1",
+    # vlm - 이미지 과제
+    "cer": "CharErrorRate",
+    "wer": "WordErrorRate",
+    "bbox_iou": "BboxIoU",
+    "counting": "CountingAccuracy",
 }
 
 
 def build_scorers(specs: list[Any] | None) -> list[Any]:
     """`["exact_match", {"type": "latency_budget", "limit_ms": 5000}]` 둘 다 받는다."""
-    from mproc.scorers import rule
+    import mproc.scorers as scorers
 
     out = []
     for spec in specs or []:
@@ -200,5 +220,5 @@ def build_scorers(specs: list[Any] | None) -> list[Any]:
             raise ContractViolation(
                 f"모르는 채점자: {type_} (지원: {', '.join(sorted(_SCORERS))})"
             )
-        out.append(getattr(rule, cls_name)(**kwargs))
+        out.append(getattr(scorers, cls_name)(**kwargs))
     return out

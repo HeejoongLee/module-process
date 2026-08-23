@@ -57,19 +57,16 @@ class RunResult:
     cost_usd: float = 0.0  # 실행 전체 (이전 세션 비용 포함)
     session_cost_usd: float = 0.0
     scores: dict[str, float] = field(default_factory=dict)  # 실행 전체
+    totals: dict[str, Any] = field(default_factory=dict)  # 집계 결과 전체
     stopped_reason: str | None = None
 
     def as_totals(self) -> dict[str, Any]:
-        n = self.records or self.written
-        totals: dict[str, Any] = {
-            "cases": self.cases,
-            "records": n,
-            "failed": self.failed,
-            "parse_failure_rate": round(self.parse_failed / n, 4) if n else 0.0,
-            "duration_s": round(self.duration_s, 2),
-            "cost_usd": round(self.cost_usd, 6),
-            **{k: round(v, 4) for k, v in self.scores.items()},
-        }
+        """manifest에 남길 지표. 집계는 aggregators가 하고 여기서 실행 정보를 얹는다."""
+        totals = dict(self.totals)
+        totals.setdefault("cases", self.cases)
+        totals["cases"] = self.cases
+        totals["duration_s"] = round(self.duration_s, 2)
+        totals["cost_usd"] = round(self.cost_usd, 6)
         if self.stopped_reason:
             totals["stopped_reason"] = self.stopped_reason
         return totals
@@ -202,26 +199,20 @@ async def run_pipeline(
 
 
 def _aggregate_from_store(store: Any, run_id: str, result: RunResult) -> None:
+    """지표는 파일에 쌓인 것 전부에서 뽑는다. 집계 자체는 aggregators의 일이다."""
+    from mproc.aggregators import aggregate
+
     load = getattr(store, "load_records", None)
-    if load is None:
+    if load is None:  # pragma: no cover - 읽기를 지원하지 않는 저장소
         result.records = result.written
         return
 
-    per_scorer: dict[str, list[float]] = {}
-    records = failed = parse_failed = 0
-    for record in load(run_id):
-        records += 1
-        if record.response.error:
-            failed += 1
-        if record.parsed is not None and not record.parsed.ok:
-            parse_failed += 1
-        for score in record.scores:
-            per_scorer.setdefault(score.scorer, []).append(score.score)
-
-    result.records = records
-    result.failed = failed
-    result.parse_failed = parse_failed
-    result.scores = {k: sum(v) / len(v) for k, v in per_scorer.items() if v}
+    totals = aggregate(load(run_id))
+    result.totals = totals
+    result.records = totals["records"]
+    result.failed = totals["failed"]
+    result.parse_failed = round(totals["parse_failure_rate"] * totals["records"])
+    result.scores = {name: totals[name] for name in totals.get("scorers", [])}
 
 
 async def _score(

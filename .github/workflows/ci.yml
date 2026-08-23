@@ -111,6 +111,11 @@ jobs:
           assert t['exact_match'] == 0.8, t   # CU 삼성점 2건은 일부러 틀리게 만든 케이스다
           assert t['parse_failure_rate'] == 0.0, t
           assert m['code_version'] != 'unknown', m
+          # M4: 지표에 신뢰구간이 붙고, 태그로 쪼개진다
+          low, high = t['exact_match_ci95']
+          assert low <= t['exact_match'] <= high, t
+          assert t['by_tag']['흐림']['exact_match'] == 0.0, '평균 뒤에 숨은 슬라이스를 잡아내야 한다'
+          assert t['by_tag']['선명']['exact_match'] == 1.0, t
           "
 
       - name: 중단 후 재개

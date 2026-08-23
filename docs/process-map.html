@@ -274,7 +274,7 @@ footer.foot{margin-top:44px; padding-top:18px; border-top:1px solid var(--line);
     <p class="eyebrow">ModeulProcess · 부품 12개 + 완성품 1개</p>
     <h1>모듈 공정도</h1>
     <p class="lede">영수증 한 장이 9단계를 지나며 무엇으로 바뀌는지, 그 자리에 어떤 부품이 끼는지 클릭해서 따라간다. 부품 쪽에서 거꾸로 "나는 어느 공정에 있나"도 확인할 수 있다.</p>
-    <div class="status">현재 상태 · <b>M3 완료</b> — 테스트 213 통과 / 창구 4종 교체 가능 / VLM 경로 켜짐 · 다음 M4</div>
+    <div class="status">현재 상태 · <b>M4 완료</b> — 테스트 271 통과 / 지표에 신뢰구간 · 태그별 분해 · 다음 M5</div>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="보기 전환">
@@ -540,8 +540,22 @@ var STEPS = [
     no:8, nm:"Aggregator", ko:"하나의 숫자로 요약한다", mods:["aggregators"], pkg:"mproc-eval", paid:false,
     sum:"500건의 점수를 지표로 접는다. 평균만이 아니라 흔들림의 폭과 태그별 분해까지.",
     inCap:"케이스 500개의 점수", inCode:'[ScoreResult, ScoreResult, ... ] × 500',
-    outCap:"실행 지표",
-    outCode:'{\n  "accuracy":           0.918,\n  "accuracy_ci95":      [0.892, 0.941],\n  "parse_failure_rate": 0.008,\n  "p95_latency_ms":     6200,\n  "total_cost_usd":     4.05,\n\n  "by_tag": {\n    "선명": { "accuracy": 0.961, "n": 380 },\n    "흐림": { "accuracy": 0.712, "n": 120 }\n  }\n}',
+    outCap:"실행 지표 — M4에서 구현됨",
+    outCode:'{
+  "records": 500,
+  "exact_match": 0.918,
+  "exact_match_ci95": [0.892, 0.941],
+  "parse_failure_rate": 0.008,
+  "p50_latency_ms": 3600,
+  "p95_latency_ms": 6200,
+  "cost_usd": 4.05,
+  "scorers": ["exact_match", "field_exact", "parse_ok"],
+
+  "by_tag": {
+    "선명": { "n": 380, "exact_match": 0.961 },
+    "흐림": { "n": 120, "exact_match": 0.712 }
+  }
+}',
     why:[
       "<b>신뢰구간이 없으면 흔들림을 개선으로 착각한다.</b> 어제 91.5%, 오늘 91.8% — 구간이 ±2.5%라면 0.3% 차이는 아무 의미 없다.",
       "<b>by_tag가 진짜 정보다.</b> 전체 91.8%만 보면 넘어가지만, 쪼개 보면 흐린 이미지에서 71.2%다. 평균은 문제를 숨긴다.",
@@ -590,7 +604,7 @@ var MODULES = [
    role:"테스트 케이스 로딩·검증·샘플링·분할.", solo:""},
   {id:"storage", nm:"storage", built:"M2", grade:"C", pkg:"mproc-eval", steps:[7],
    role:"manifest + 레코드(JSONL/Parquet) + 인덱스 + 아티팩트.", solo:""},
-  {id:"aggregators", nm:"aggregators", grade:"C", pkg:"mproc-eval", steps:[8],
+  {id:"aggregators", nm:"aggregators", built:"M4", grade:"C", pkg:"mproc-eval", steps:[8],
    role:"케이스 점수 → 실행 지표. 부트스트랩 신뢰구간, 슬라이스 분해.", solo:""},
   {id:"reporting", nm:"reporting", grade:"C", pkg:"mproc-eval", steps:[9],
    role:"리더보드, HTML 리포트, 실행 간 diff.", solo:""},
@@ -619,8 +633,8 @@ var ROAD = [
   {m:"M1", s:"완료", t:"단독 사용 증명", p:"Anthropic 어댑터 · 실행 엔진(동시성·재시도·캐시·재개·예산) · JSON 파서. 최신 모델이 temperature를 받지 않는다는 것도 여기서 발견했다.", d:"스니펫 3개가 각자 자기 패키지만 설치한 환경에서 실행됨 · CI 게이트", done:true},
   {m:"M2", s:"완료", t:"첫 소비자", p:"datasets · prompts · storage · 규칙 채점자 6개 · config · registry · cli. 실행 루프는 experiments에 두었다 — runner를 직접 부를 수 있는 유일한 모듈이기 때문이다.", d:"10건 end-to-end · 예산으로 중단 후 재개 시 8건 건너뜀, 중복 0 · CI가 매번 확인", done:true},
   {m:"M3", s:"완료", t:"어댑터 확장", p:"media(리사이즈·지문·캐시) · selfhosted(vLLM·TGI·LM Studio·Ollama를 어댑터 하나로) · service(우리 서비스 블랙박스). 이미지 바이트는 기록에 넣지 않는다 — 지문만 남긴다.", d:"세 창구가 같은 점수를 내고 비용만 다름 · 설정의 provider 블록만 교체 · CI가 매번 확인", done:true},
-  {m:"M4", s:"다음", t:"채점 확대", p:"나머지 parsers/scorers, aggregators. 공정 8단계가 붙는다.", d:"지표에 부트스트랩 신뢰구간이 붙음", now:true},
-  {m:"M5", s:"", t:"리포팅 · 게이트", p:"reporting, gates, baseline, CI 워크플로. 공정 9단계가 닫힌다.", d:"두 실행 비교 → 깨진 케이스 목록, 회귀 시 CI 실패"},
+  {m:"M4", s:"완료", t:"채점 확대", p:"파서 3종(JSON·정규식·코드) · 채점자 15종(rule·text·vlm) · 집계. 신뢰구간은 부트스트랩에 고정 시드 — 판정이 주사위여서는 안 된다.", d:"구간이 평균을 감싸고, 태그별 분해가 흐림 슬라이스(0.000)를 잡아냄 · CI가 매번 확인", done:true},
+  {m:"M5", s:"다음", t:"리포팅 · 게이트", p:"reporting, gates, baseline, CI 워크플로. 공정 9단계가 닫힌다.", d:"두 실행 비교 → 깨진 케이스 목록, 회귀 시 CI 실패", now:true},
   {m:"M6", s:"", t:"실험 · 안전성", p:"experiments sweep, judge, safety 세트.", d:"프롬프트 A/B 승자 자동 판정"}
 ];
 

@@ -171,8 +171,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         _line("이번 세션", f"{result.duration_s:.1f}초")
     for name, value in result.scores.items():
-        _line(name, f"{value:.3f}")
+        ci = totals.get(f"{name}_ci95")
+        # 구간이 없으면 흔들림을 개선으로 착각한다.
+        span = f"  [{ci[0]:.3f}, {ci[1]:.3f}]" if ci else ""
+        _line(name, f"{value:.3f}{span}")
     _line("파싱 실패율", f"{totals['parse_failure_rate']:.3f}")
+    if totals.get("p95_latency_ms"):
+        _line("p95 지연", f"{totals['p95_latency_ms']}ms")
+    _print_slices(result, totals)
     if result.failed:
         _line("호출 실패", str(result.failed))
     if result.stopped_reason:
@@ -203,6 +209,22 @@ def cmd_runs(args: argparse.Namespace) -> int:
         )
         print(f"{run_id:<28} {m.name:<16} {m.dataset.get('size', '?'):>6}  {summary}")
     return 0
+
+
+def _print_slices(result: Any, totals: dict[str, Any]) -> None:
+    """가장 나쁜 슬라이스부터. 평균은 문제를 숨긴다."""
+    from mproc.aggregators import worst_slices
+
+    metric = next(iter(result.scores), None)
+    if not metric or not totals.get("by_tag"):
+        return
+    worst = worst_slices(totals, metric, limit=3)
+    if len(totals["by_tag"]) < 2:
+        return
+    summary = " · ".join(
+        f"{tag} {stats[metric]:.3f} (n={stats['n']})" for tag, stats in worst
+    )
+    _line(f"낮은 {metric}", summary)
 
 
 def _line(label: str, value: str) -> None:
