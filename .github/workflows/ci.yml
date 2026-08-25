@@ -98,7 +98,7 @@ jobs:
 
       - name: 결과 확인
         run: |
-          run_id=$(ls runs | head -1)
+          run_id=$(ls runs | grep -v '^_' | head -1)
           lines=$(wc -l < "runs/$run_id/results.jsonl")
           echo "레코드 $lines건"
           test "$lines" -eq 10
@@ -120,7 +120,7 @@ jobs:
 
       - name: 중단 후 재개
         run: |
-          run_id=$(ls runs | head -1)
+          run_id=$(ls runs | grep -v '^_' | head -1)
           uv run mproc run configs/receipt_smoke.yaml --resume "$run_id"
           lines=$(wc -l < "runs/$run_id/results.jsonl")
           test "$lines" -eq 10   # 이어해도 중복이 생기지 않는다
@@ -129,3 +129,68 @@ jobs:
       # 로컬 스텁 서버가 vLLM과 우리 서비스를 흉내 내므로 외부 의존이 없다.
       - name: 프로바이더 3종 교체
         run: uv run python examples/04_provider_swap.py
+
+  # M5의 완료 기준. CI가 exit code 하나로 배포를 막을 수 있는가.
+  #   0 통과 · 1 위반 · 2 비교 불가
+  gate:
+    name: 게이트가 실제로 막는가
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: mkdir -p .build
+
+      # mproc run은 실행이 끝나면 설정의 gate로 바로 판정한다.
+      # CI가 명령 두 개를 외워야 한다면 아무도 두 번째를 안 친다.
+      - name: 실행 + 판정이 한 번에 (exit 0)
+        run: uv run mproc run configs/receipt_smoke.yaml
+
+      - name: 이 실행을 기준으로 삼는다
+        run: |
+          uv run mproc baseline promote --name receipt-prod
+          test -f runs/_baselines/receipt-prod.json
+          uv run mproc baseline list | grep receipt-prod
+
+      # 여기부터는 설정만 고쳐 다시 판정한다. 모델은 한 번도 다시 부르지 않는다 --
+      # 임계값을 조정할 때마다 돈이 들면 아무도 임계값을 조정하지 않는다.
+      - name: 임계값을 못 넘으면 1
+        run: |
+          sed 's/exact_match: {min: 0.70}/exact_match: {min: 0.99}/' \
+            configs/receipt_smoke.yaml > .build/strict.yaml
+          set +e; uv run mproc gate .build/strict.yaml; code=$?; set -e
+          echo "exit=$code"; test "$code" -eq 1
+
+      - name: 슬라이스가 무너지면 평균이 통과해도 1
+        run: |
+          sed 's/exact_match: {min: 0.50, min_n: 5}/exact_match: {min: 0.70, min_n: 5}/' \
+            configs/receipt_smoke.yaml > .build/slice.yaml
+          set +e; uv run mproc gate .build/slice.yaml; code=$?; set -e
+          echo "exit=$code"; test "$code" -eq 1   # 편의점 슬라이스가 0.600이다
+
+      - name: 골든셋이 바뀌면 2 (비교 불가)
+        run: |
+          python - <<'PY'
+          import io
+          s = io.open("configs/receipt_smoke.yaml", encoding="utf-8").read()
+          s = s.replace("  # version은", "  version: v5\n  # version은", 1)
+          s = s.replace("  # baseline: receipt-prod", "  baseline: receipt-prod", 1)
+          io.open(".build/drifted.yaml", "w", encoding="utf-8", newline="\n").write(s)
+          PY
+          set +e; uv run mproc run .build/drifted.yaml --cache-mode off; code=$?; set -e
+          echo "exit=$code"; test "$code" -eq 2   # 품질 문제가 아니라 비교 자체가 불가능하다
+
+      - name: 리포트는 바깥을 부르지 않는다
+        run: |
+          uv run mproc report --config configs/receipt_smoke.yaml -o .build/report.html
+          test -s .build/report.html
+          if grep -qE 'https?://|src=' .build/report.html; then
+            echo "리포트가 외부를 참조한다 - 인터넷 없이 열리지 않는다"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report
+          path: .build/report.html

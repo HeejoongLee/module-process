@@ -1,10 +1,16 @@
 """명령줄 표면.
 
-    mproc run <config>                단일 실행
-    mproc run <config> --resume <id>  중단된 실행 이어하기
-    mproc runs                        지난 실행 목록
+    mproc run <config>                    단일 실행 (gate가 설정에 있으면 판정까지)
+    mproc run <config> --resume <id>      중단된 실행 이어하기
+    mproc runs                            지난 실행 목록 (리더보드)
+    mproc gate <config> --run <id>        판정만 다시 -> exit code
+    mproc compare <id-a> <id-b>           두 실행의 차이
+    mproc report <id> [--baseline 이름]   HTML 한 장
+    mproc baseline promote <id> --name X  이 실행을 기준으로 삼는다
 
-`replay` · `sweep` · `compare` · `report` · `gate`는 M4~M6에서 붙는다.
+exit code: **0** 통과 · **1** 위반 또는 중단 · **2** 비교 불가.
+
+`replay` · `sweep`은 M6에서 붙는다.
 
 **여기가 유일하게 전체를 import 하는 자리다**(허용된 예외). 조립은 맨 위에서만 한다.
 """
@@ -20,9 +26,10 @@ from pathlib import Path
 from typing import Any
 
 from mproc.config import load_config
-from mproc.core import GenParams, RunManifest
+from mproc.core import GateResult, GenParams, RunManifest
 from mproc.datasets import sample as sample_dataset
-from mproc.experiments import run_pipeline
+from mproc.experiments import build_summary, run_pipeline
+from mproc.gates import build_gate
 from mproc.observability import Progress
 from mproc.registry import (
     build_dataset_source,
@@ -32,7 +39,8 @@ from mproc.registry import (
     build_renderer,
     build_scorers,
 )
-from mproc.storage import JsonlStore, new_run_id, utcnow
+from mproc.reporting import diff_runs, format_diff, leaderboard, render_report
+from mproc.storage import BaselineStore, JsonlStore, new_run_id, utcnow
 
 __all__ = ["main"]
 
@@ -188,7 +196,17 @@ def cmd_run(args: argparse.Namespace) -> int:
     _line("이어하기", f"mproc run {args.config} --resume {run_id}")
     print()
 
-    return 1 if result.stopped_reason else 0
+    if result.stopped_reason:
+        return 1
+
+    # 설정에 게이트가 있으면 판정까지 하고 끝낸다. CI는 명령 하나로 빨강/초록이어야 한다.
+    if cfg.gate:
+        gate_result = _judge(store, run_id, cfg.gate, baseline_name=args.baseline)
+        _print_gate(gate_result)
+        if args.report:
+            _write_report(store, run_id, cfg.gate, gate_result, Path(args.report))
+        return gate_result.exit_code
+    return 0
 
 
 def cmd_runs(args: argparse.Namespace) -> int:
@@ -197,18 +215,185 @@ def cmd_runs(args: argparse.Namespace) -> int:
     if not runs:
         print("실행 기록이 없다.")
         return 0
-    print(f"{'실행 ID':<28} {'이름':<16} {'케이스':>6}  결과")
+
+    summaries = []
     for run_id in runs[-args.limit :]:
         try:
-            m = store.load_manifest(run_id)
+            summaries.append(build_summary(store.load_manifest(run_id)))
         except (OSError, ValueError):
             continue
-        totals = m.totals or {}
-        summary = " ".join(
-            f"{k}={v}" for k, v in totals.items() if k not in ("duration_s", "written", "skipped")
-        )
-        print(f"{run_id:<28} {m.name:<16} {m.dataset.get('size', '?'):>6}  {summary}")
+    print()
+    print(leaderboard(summaries, metric=args.metric))
+    print()
     return 0
+
+
+# --------------------------------------------------------------------- 판정 · 비교 · 리포트
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    """모델을 다시 부르지 않고 판정만 한다. 임계값을 고쳤을 때 쓴다."""
+    cfg = load_config(args.config)
+    store = JsonlStore(root=args.out or cfg.run.output_dir)
+    run_id = args.run or (store.list_runs() or [None])[-1]
+    if run_id is None:
+        print("판정할 실행이 없다.")
+        return 2
+
+    print(f"\n$ mproc gate {args.config} --run {run_id}\n")
+    result = _judge(store, run_id, cfg.gate or {}, baseline_name=args.baseline)
+    _print_gate(result)
+    if args.report:
+        _write_report(store, run_id, cfg.gate or {}, result, Path(args.report))
+    return result.exit_code
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    store = JsonlStore(root=args.out or "runs")
+    before = _summary_of(store, args.baseline_run, args.out)
+    after = _summary_of(store, args.current_run, args.out)
+    if before is None or after is None:
+        missing = args.baseline_run if before is None else args.current_run
+        print(f"찾을 수 없다: {missing}")
+        return 2
+    print()
+    print(format_diff(diff_runs(before, after)))
+    print()
+    return 0
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    root = args.out or "runs"
+    store = JsonlStore(root=root)
+    run_id = args.run_id or (store.list_runs() or [None])[-1]
+    if run_id is None:
+        print("리포트를 만들 실행이 없다.")
+        return 2
+
+    gate_spec: dict[str, Any] = {}
+    if args.config:
+        gate_spec = load_config(args.config).gate or {}
+    if args.baseline:
+        gate_spec = {**gate_spec, "baseline": args.baseline}
+
+    result = _judge(store, run_id, gate_spec) if gate_spec else None
+    path = Path(args.output) if args.output else store.run_dir(run_id) / "report.html"
+    _write_report(store, run_id, gate_spec, result, path)
+    return 0 if result is None else result.exit_code
+
+
+def cmd_baseline(args: argparse.Namespace) -> int:
+    root = args.out or "runs"
+    baselines = BaselineStore(root)
+
+    if args.action == "list":
+        names = baselines.names()
+        if not names:
+            print("정해 둔 베이스라인이 없다.")
+            return 0
+        for name in names:
+            data = baselines.load(name) or {}
+            totals = data.get("totals") or {}
+            metric = (totals.get("scorers") or [None])[0]
+            score = f"  {metric}={totals[metric]:.4f}" if metric in totals else ""
+            stamp = data.get("promoted_at", "")
+            print(f"{name:<20} {data.get('promoted_from', '?')}  {stamp}{score}")
+        return 0
+
+    if args.action == "drop":
+        print("지웠다." if baselines.remove(args.name) else f"없다: {args.name}")
+        return 0
+
+    # promote
+    store = JsonlStore(root=root)
+    run_id = args.run_id or (store.list_runs() or [None])[-1]
+    if run_id is None:
+        print("승격할 실행이 없다.")
+        return 2
+    summary = _summary_of(store, run_id, root)
+    if summary is None:
+        print(f"실행을 찾을 수 없다: {run_id}")
+        return 2
+
+    name = args.name or summary.get("name") or "default"
+    path = baselines.promote(name, summary)
+    totals = summary.get("totals") or {}
+    print(f"\n베이스라인 '{name}' <- {run_id}")
+    for metric in totals.get("scorers") or []:
+        _line(metric, f"{totals[metric]:.4f}")
+    _line("파일", str(path))
+    print()
+    return 0
+
+
+# --------------------------------------------------------------------- 판정 뒷일
+
+
+def _summary_of(store: JsonlStore, run_id: str, root: str | None) -> dict[str, Any] | None:
+    """실행 ID 또는 베이스라인 이름 -> 요약. 둘 다 받는 이유는 사람이 섞어 쓰기 때문이다."""
+    if store.manifest_path(run_id).exists():
+        return build_summary(store.load_manifest(run_id), store.load_records(run_id))
+    try:
+        return BaselineStore(root or "runs").load(run_id)
+    except ValueError:
+        return None
+
+
+def _judge(
+    store: JsonlStore,
+    run_id: str,
+    gate_spec: dict[str, Any],
+    *,
+    baseline_name: str | None = None,
+) -> GateResult:
+    current = build_summary(store.load_manifest(run_id), store.load_records(run_id))
+    if baseline_name:
+        # --baseline은 이름만 주는 게 아니라 "비교하라"는 뜻이다.
+        # 이걸 설정에 넣어 주지 않으면 드리프트 검사가 조용히 빠진다.
+        gate_spec = {**gate_spec, "baseline": baseline_name}
+
+    wanted = gate_spec.get("baseline")
+    baseline = _summary_of(store, wanted, str(store.root)) if wanted else None
+    if wanted and baseline is None:
+        print(f"  경고: 베이스라인 '{wanted}'을 찾을 수 없다.")
+    return build_gate(gate_spec).evaluate(current, baseline or {})
+
+
+_VERDICT = {0: "통과 — 배포를 막지 않는다", 1: "막혔다", 2: "비교 불가 — 판정하지 않았다"}
+
+
+def _print_gate(result: GateResult) -> None:
+    for v in result.violations:
+        print(f"  [{v.kind}] {v.message}")
+    for v in result.warnings:
+        print(f"  (경고) [{v.kind}] {v.message}")
+    if result.newly_failing:
+        _line("실패로 뒤집힘", f"{len(result.newly_failing)}건")
+    if result.newly_passing:
+        _line("통과로 뒤집힘", f"{len(result.newly_passing)}건")
+    print()
+    _line("게이트", _VERDICT.get(result.exit_code, "?"))
+    print()
+
+
+def _write_report(
+    store: JsonlStore,
+    run_id: str,
+    gate_spec: dict[str, Any],
+    result: GateResult | None,
+    path: Path,
+) -> None:
+    records = list(store.load_records(run_id))
+    summary = build_summary(store.load_manifest(run_id), records)
+    wanted = gate_spec.get("baseline")
+    baseline = _summary_of(store, wanted, str(store.root)) if wanted else None
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        render_report(summary, baseline=baseline, gate=result, records=records),
+        encoding="utf-8",
+    )
+    _line("리포트", str(path))
 
 
 def _print_slices(result: Any, totals: dict[str, Any]) -> None:
@@ -248,12 +433,52 @@ def build_parser_args() -> argparse.ArgumentParser:
     run.add_argument("--max-cost", type=float, metavar="USD", help="예산 상한 (설정을 덮어쓴다)")
     run.add_argument("--out", help="결과를 쌓을 폴더 (기본 runs/)")
     run.add_argument("--dry-run", action="store_true", help="조립만 하고 모델을 부르지 않는다")
+    run.add_argument("--baseline", help="비교 기준 (설정의 gate.baseline을 덮어쓴다)")
+    run.add_argument("--report", metavar="PATH", help="판정 결과를 HTML로도 남긴다")
     run.set_defaults(func=cmd_run)
 
-    runs = sub.add_parser("runs", help="지난 실행 목록")
+    runs = sub.add_parser("runs", help="지난 실행 목록 (리더보드)")
     runs.add_argument("--limit", type=int, default=20)
+    runs.add_argument("--metric", help="정렬 기준 지표")
     runs.add_argument("--out", help="실행 폴더 (기본 runs/)")
     runs.set_defaults(func=cmd_runs)
+
+    gate = sub.add_parser("gate", help="모델을 다시 부르지 않고 판정만 한다")
+    gate.add_argument("config", type=Path)
+    gate.add_argument("--run", metavar="RUN_ID", help="생략하면 가장 최근 실행")
+    gate.add_argument("--baseline", help="설정의 gate.baseline을 덮어쓴다")
+    gate.add_argument("--report", metavar="PATH", help="판정 결과를 HTML로도 남긴다")
+    gate.add_argument("--out", help="실행 폴더")
+    gate.set_defaults(func=cmd_gate)
+
+    compare = sub.add_parser("compare", help="두 실행의 차이 (베이스라인 이름도 받는다)")
+    compare.add_argument("baseline_run", metavar="기준")
+    compare.add_argument("current_run", metavar="현재")
+    compare.add_argument("--out", help="실행 폴더")
+    compare.set_defaults(func=cmd_compare)
+
+    report = sub.add_parser("report", help="HTML 한 장 — 바깥을 부르지 않는다")
+    report.add_argument("run_id", nargs="?", help="생략하면 가장 최근 실행")
+    report.add_argument("--config", type=Path, help="게이트 판정도 같이 싣는다")
+    report.add_argument("--baseline", help="비교 기준")
+    report.add_argument("-o", "--output", help="기본 runs/<id>/report.html")
+    report.add_argument("--out", help="실행 폴더")
+    report.set_defaults(func=cmd_report)
+
+    baseline = sub.add_parser("baseline", help="기준으로 삼을 실행 관리")
+    bsub = baseline.add_subparsers(dest="action", required=True)
+    promote = bsub.add_parser("promote", help="이 실행을 기준으로 삼는다")
+    promote.add_argument("run_id", nargs="?", help="생략하면 가장 최근 실행")
+    promote.add_argument("--name", help="기준 이름 (기본: 실행 이름)")
+    promote.add_argument("--out", help="실행 폴더")
+    promote.set_defaults(func=cmd_baseline)
+    blist = bsub.add_parser("list", help="정해 둔 기준들")
+    blist.add_argument("--out", help="실행 폴더")
+    blist.set_defaults(func=cmd_baseline)
+    drop = bsub.add_parser("drop", help="기준 하나를 지운다")
+    drop.add_argument("name")
+    drop.add_argument("--out", help="실행 폴더")
+    drop.set_defaults(func=cmd_baseline)
 
     return p
 

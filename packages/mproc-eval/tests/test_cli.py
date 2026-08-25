@@ -108,9 +108,95 @@ def test_실행_목록(workspace, capsys):
     assert main(["runs", "--out", str(tmp_path / "runs")]) == 0
     out = capsys.readouterr().out
     assert "smoke" in out
-    assert "exact_match=1.0" in out
+    assert "exact_match" in out and "1.0000" in out
 
 
 def test_기록이_없으면_조용히_말한다(tmp_path, capsys):
     assert main(["runs", "--out", str(tmp_path / "없음")]) == 0
     assert "실행 기록이 없다" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------- 게이트 (M5)
+
+GATE = """
+gate:
+  threshold:
+    exact_match: {min: %s}
+"""
+
+
+def _with_gate(cfg, minimum="0.9"):
+    cfg.write_text(cfg.read_text(encoding="utf-8") + GATE % minimum, encoding="utf-8")
+    return cfg
+
+
+def test_실행_하나로_빨강_초록이_난다(workspace, capsys):
+    """CI는 명령 하나로 판정까지 끝나야 한다."""
+    cfg, _ = workspace
+    assert main(["run", str(_with_gate(cfg, "0.9"))]) == 0
+    assert "배포를 막지 않는다" in capsys.readouterr().out
+
+
+def test_임계값을_못_넘으면_1(workspace, capsys):
+    cfg, _ = workspace
+    assert main(["run", str(_with_gate(cfg, "1.5"))]) == 1
+    assert "막혔다" in capsys.readouterr().out
+
+
+def test_모델을_다시_부르지_않고_판정만_다시_한다(workspace, capsys):
+    """임계값을 고칠 때마다 돈을 쓰면 아무도 임계값을 조정하지 않는다."""
+    cfg, tmp_path = workspace
+    main(["run", str(cfg)])
+    capsys.readouterr()
+
+    assert main(["gate", str(_with_gate(cfg, "0.9"))]) == 0
+    _with_gate(cfg, "1.5")  # 같은 파일에 더 엄한 기준을 덧붙인다
+    assert main(["gate", str(cfg)]) == 1
+
+
+def test_승격하고_비교한다(workspace, capsys):
+    cfg, tmp_path = workspace
+    runs_dir = str(tmp_path / "runs")
+    main(["run", str(cfg)])
+    capsys.readouterr()
+
+    assert main(["baseline", "promote", "--name", "prod", "--out", runs_dir]) == 0
+    assert "prod" in capsys.readouterr().out
+
+    assert main(["baseline", "list", "--out", runs_dir]) == 0
+    assert "prod" in capsys.readouterr().out
+
+    main(["run", str(cfg)])
+    capsys.readouterr()
+    store = JsonlStore(root=runs_dir)
+    assert main(["compare", "prod", store.list_runs()[-1], "--out", runs_dir]) == 0
+    assert "의미 있는 변화 없음" in capsys.readouterr().out
+
+
+def test_골든셋이_바뀌면_2를_돌려준다(workspace, capsys):
+    """품질이 나빠진 것과 비교할 수 없는 것은 사람이 할 일이 다르다."""
+    cfg, tmp_path = workspace
+    runs_dir = str(tmp_path / "runs")
+    main(["run", str(cfg)])
+    main(["baseline", "promote", "--name", "prod", "--out", runs_dir])
+    capsys.readouterr()
+
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace("version: v4", "version: v5"),
+                   encoding="utf-8")
+    _with_gate(cfg, "0.9")
+    cfg.write_text(cfg.read_text(encoding="utf-8") + "  baseline: prod\n", encoding="utf-8")
+
+    assert main(["run", str(cfg)]) == 2
+    assert "비교 불가" in capsys.readouterr().out
+
+
+def test_리포트는_한_장의_HTML이다(workspace, capsys):
+    cfg, tmp_path = workspace
+    main(["run", str(cfg)])
+    capsys.readouterr()
+
+    assert main(["report", "--out", str(tmp_path / "runs")]) == 0
+    store = JsonlStore(root=tmp_path / "runs")
+    html = (store.run_dir(store.list_runs()[0]) / "report.html").read_text(encoding="utf-8")
+    assert "<!doctype html>" in html
+    assert "http" not in html, "바깥을 부르지 않는다"

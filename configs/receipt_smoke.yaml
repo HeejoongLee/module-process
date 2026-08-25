@@ -62,4 +62,25 @@ scorers:
   - type: latency_budget
     limit_ms: 5000
 
-# gate는 M5에서 붙는다.
+# 배포를 막을 기준. `mproc run`이 끝나면 바로 판정하고 exit code로 답한다.
+#   0 통과 · 1 위반 · 2 비교 불가(골든셋이 바뀌었다, 기준이 없다)
+gate:
+  threshold:
+    exact_match: {min: 0.70}       # 전체가 이 선 아래로 내려가면 막는다
+    parse_failure_rate: {max: 0.10}
+    p95_latency_ms: {max: 5000}
+
+  # 평균은 문제를 숨긴다. 태그별로도 본다.
+  # n이 작은 슬라이스는 33%씩 튀므로 min_n 아래는 판정하지 않는다.
+  slice:
+    exact_match: {min: 0.50, min_n: 5}
+
+  # 아래 세 줄은 비교할 기준이 있어야 켤 수 있다.
+  #
+  #     mproc run configs/receipt_smoke.yaml
+  #     mproc baseline promote --name receipt-prod
+  #
+  # 그런 다음 주석을 풀면 "어제보다 나빠졌는가"까지 판정한다.
+  # baseline: receipt-prod
+  # regression: {max_drop: 0.02}   # 구간이 겹치는 하락은 경고로만 남는다 (D3)
+  # newly_failing: {max: 0}        # 평균은 같은데 다른 케이스가 깨진 경우

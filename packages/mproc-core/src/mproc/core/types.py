@@ -181,7 +181,7 @@ class RunManifest(BaseModel):
 class GateViolation(BaseModel):
     """게이트가 잡아낸 위반 1건."""
 
-    kind: Literal["threshold", "drift", "regression", "contract"]
+    kind: Literal["threshold", "drift", "regression", "slice", "flip", "contract"]
     metric: str
     limit: Any = None
     actual: Any = None
@@ -189,13 +189,32 @@ class GateViolation(BaseModel):
 
 
 class GateResult(BaseModel):
-    """게이트 판정 결과. exit code의 근거."""
+    """게이트 판정 결과. exit code의 근거.
+
+    `warnings`는 **막지 않되 말해 주는 것**이다. 하락이 신뢰구간 안에 들어 있으면
+    그것이 진짜 회귀인지 흔들림인지 이 데이터로는 구별할 수 없다. 막으면 거짓 경보가
+    쌓여 게이트를 꺼 버리게 되고, 조용히 넘기면 놓친다. 그래서 통과시키고 남긴다.
+    """
 
     passed: bool
     violations: list[GateViolation] = Field(default_factory=list)
+    warnings: list[GateViolation] = Field(default_factory=list)
     newly_failing: list[str] = Field(default_factory=list)  # 통과 → 실패로 뒤집힌 case_id
     newly_passing: list[str] = Field(default_factory=list)
 
     @property
+    def blocked(self) -> bool:
+        """비교 자체가 불가능한가. 판정 실패와 비교 불가는 다른 사건이다."""
+        return any(v.kind == "contract" for v in self.violations)
+
+    @property
     def exit_code(self) -> int:
+        """0 통과 · 1 위반 · 2 비교 불가.
+
+        2를 따로 두는 이유: CI에서 "품질이 나빠졌다"와 "골든셋이 바뀌어 비교할 수
+        없다"는 사람이 해야 할 일이 다르다. 같은 1로 뭉뚱그리면 후자를 전자로 읽고
+        모델을 되돌리는 헛수고를 한다.
+        """
+        if self.blocked:
+            return 2
         return 0 if self.passed else 1

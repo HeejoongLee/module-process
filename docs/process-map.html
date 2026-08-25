@@ -274,7 +274,7 @@ footer.foot{margin-top:44px; padding-top:18px; border-top:1px solid var(--line);
     <p class="eyebrow">ModeulProcess · 부품 12개 + 완성품 1개</p>
     <h1>모듈 공정도</h1>
     <p class="lede">영수증 한 장이 9단계를 지나며 무엇으로 바뀌는지, 그 자리에 어떤 부품이 끼는지 클릭해서 따라간다. 부품 쪽에서 거꾸로 "나는 어느 공정에 있나"도 확인할 수 있다.</p>
-    <div class="status">현재 상태 · <b>M4 완료</b> — 테스트 271 통과 / 지표에 신뢰구간 · 태그별 분해 · 다음 M5</div>
+    <div class="status">현재 상태 · <b>M5 완료</b> — 테스트 330 통과 / 게이트가 exit code로 배포를 막는다 · 다음 M6</div>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="보기 전환">
@@ -410,11 +410,11 @@ source_modules = mproc.core</pre>
           <li><b>D1 — 패키지 이름 → <code>mproc</code>.</b> 설계 문서가 이미 이 이름으로 쓰였고 짧다. <span style="color:var(--muted)">남은 확인: PyPI 이름 선점 여부를 첫 배포 직전에 볼 것.</span></li>
           <li><b>D2 — 캐시 열쇠 → 입력 7개.</b> 프롬프트가 열쇠에 안 들어가면 <span class="bad">옛날 프롬프트의 답을 새 프롬프트 결과로 착각한다.</span> 실험이 통째로 거짓이 된다. <br><span style="color:var(--muted)">초안에서 <code>attempt</code>를 뺐다 — 재시도마다 열쇠가 달라져 캐시가 안 먹는다. 캐시 우회는 <code>cache_mode</code>가 맡는다. 기본값 파라미터도 제외해, 신규 필드가 추가돼도 기존 열쇠가 유지된다.</span></li>
         </ol>
-        <h4 style="margin-top:16px">M1에서 깨진 전제 하나</h4>
+        <h4 style="margin-top:16px">M1에서 깨졌다가 M5에서 다시 세운 전제</h4>
         <p style="font-size:13.5px;color:var(--ink-2)"><b>D3 — 최신 모델은 <code>temperature</code>를 받지 않는다.</b>
         Opus 5 · Sonnet 5 · Opus 4.8/4.7은 이 파라미터가 제거되어 <span class="bad">보내면 400</span>을 낸다.
         설계 문서 전체가 전제하던 "게이트는 temperature=0으로 흔들림을 최소화한다"가 성립하지 않는다.
-        어댑터는 빼고 보내면서 무엇을 뺐는지 기록한다. <b>게이트의 재현성을 무엇으로 확보할지는 M5 전에 정한다</b> — 근거와 선택지는 DECISIONS.md에 있다.</p>
+        어댑터는 빼고 보내면서 무엇을 뺐는지 기록한다.<br><b>M5에서 결정했다 — 신뢰구간 겹침으로 판정한다.</b> 흔들림을 0으로 만들 수 없다면, 흔들림의 크기를 알고 그보다 작은 차이로는 판단하지 않는다. 하락폭이 임계를 넘어도 두 실행의 구간이 겹치면 위반이 아니라 <b>경고</b>로 남긴다.<br><span style="color:var(--muted)">대가도 있다 — 골든셋이 작으면 구간이 넓어 회귀를 거의 잡지 못한다. 그동안의 방어선은 절대 임계값과 슬라이스 판정이다. 근거는 DECISIONS.md 「D3 결정」.</span></p>
       </div>
       <div class="track" id="track"></div>
     </section>
@@ -541,7 +541,7 @@ var STEPS = [
     sum:"500건의 점수를 지표로 접는다. 평균만이 아니라 흔들림의 폭과 태그별 분해까지.",
     inCap:"케이스 500개의 점수", inCode:'[ScoreResult, ScoreResult, ... ] × 500',
     outCap:"실행 지표 — M4에서 구현됨",
-    outCode:'{
+    outCode:`{
   "records": 500,
   "exact_match": 0.918,
   "exact_match_ci95": [0.892, 0.941],
@@ -555,7 +555,7 @@ var STEPS = [
     "선명": { "n": 380, "exact_match": 0.961 },
     "흐림": { "n": 120, "exact_match": 0.712 }
   }
-}',
+}`,
     why:[
       "<b>신뢰구간이 없으면 흔들림을 개선으로 착각한다.</b> 어제 91.5%, 오늘 91.8% — 구간이 ±2.5%라면 0.3% 차이는 아무 의미 없다.",
       "<b>by_tag가 진짜 정보다.</b> 전체 91.8%만 보면 넘어가지만, 쪼개 보면 흐린 이미지에서 71.2%다. 평균은 문제를 숨긴다.",
@@ -566,16 +566,17 @@ var STEPS = [
   {
     no:9, nm:"Reporter & Gate", ko:"보여주고, 판정한다", mods:["reporting","gates"], pkg:"mproc-eval", paid:false,
     sum:"사람에게는 리포트를, 기계에게는 exit code를 준다.",
-    inCap:"이번 실행 지표 + 베이스라인",
-    inCode:'gate:\n  baseline: baselines/receipt_v4.json\n  thresholds:\n    accuracy:           { min: 0.92 }\n    parse_failure_rate: { max: 0.02 }\n    p95_latency_ms:     { max: 5000 }\n  drift:\n    accuracy: { max_drop: 0.02 }\n  regression:\n    max_newly_failing: 0',
-    outCap:"판정 — 순서가 정해져 있다",
-    outCode:'[1/4] 데이터셋 버전 확인    v4 == v4                       ✓\n[2/4] 절대 임계값\n      accuracy            0.918 < 0.920                    ✗\n      p95_latency_ms      6200  > 5000                     ✗\n[3/4] 기준 대비 하락\n      accuracy            0.941 → 0.918  (-0.023 > 0.020)  ✗\n[4/4] 뒤집힌 케이스        12건 (허용 0건)                  ✗\n\n      receipt_0142  총액 오독 (12500 → 12000)\n      receipt_0287  가맹점명 누락\n      ... 10건 더\n\nexit code: 1',
+    inCap:"설정의 gate 블록 — M5에서 구현됨",
+    inCode:'gate:\n  baseline: receipt-prod        # mproc baseline promote로 만든다\n\n  threshold:                    # 베이스라인 없이도 걸린다\n    exact_match:        { min: 0.70 }\n    parse_failure_rate: { max: 0.10 }\n    p95_latency_ms:     { max: 5000 }\n\n  slice:                        # 평균 뒤를 본다\n    exact_match: { min: 0.50, min_n: 5 }\n\n  regression: { max_drop: 0.02 }  # 구간이 겹치면 경고로만 (D3)\n  newly_failing: { max: 0 }       # 평균은 같은데 다른 게 깨진 경우',
+    outCap:"판정 — exit code가 답이다",
+    outCode:'$ mproc run configs/receipt_smoke.yaml\n\n  exact_match  0.800  [0.500, 1.000]\n  낮은 exact_match  흐림 0.000 (n=2) · 편의점 0.600 (n=5)\n\n  [threshold] parse_failure_rate 값 0.2000가 max 0.1을 벗어났다\n  (경고) [regression] parse_ok 1.0000 -> 0.8000 (0.2000 하락)\n         -- 다만 두 실행의 신뢰구간이 겹친다.\n            회귀인지 흔들림인지 이 표본으로는 말할 수 없다.\n\n  게이트    막혔다\n\n$ echo $?\n1',
     why:[
-      "리포터가 주는 것 셋 — <b>리더보드</b>(모델 비교) · <b>하위 20건 상세</b>(원인 찾기) · <b>실행 간 diff</b>(뒤집힌 케이스).",
-      "실무에서 제일 많이 쓰는 건 세 번째다. “어제 통과했는데 오늘 실패한 12건”만 보면 원인이 보인다.",
-      "<b>버전 확인이 맨 앞인 이유</b> — 골든셋에 어려운 케이스 50개를 추가하면 정확도가 떨어진다. 모델이 나빠진 게 아니라 시험이 어려워진 것이다. 그래서 버전이 다르면 <b>비교 자체를 거부한다.</b>"
+      "리포터가 주는 것 셋 — <b>리더보드</b>(구간까지 같이 본다) · <b>실행 간 diff</b>(뒤집힌 케이스) · <b>HTML 한 장</b>(바깥을 부르지 않는다).",
+      "<b>exit code는 셋이다.</b> 0 통과 · 1 위반 · <b>2 비교 불가</b>. 2를 따로 둔 이유는 “품질이 나빠졌다”와 “골든셋이 바뀌어 비교할 수 없다”가 사람이 할 일이 다르기 때문이다 — 후자에서 모델을 되돌리면 헛수고다.",
+      "<b>경고가 왜 따로 있나</b> — 막으면 거짓 경보가 쌓여 게이트를 꺼 버리고, 조용히 넘기면 놓친다. 구간이 겹치는 하락은 통과시키되 <b>말은 한다.</b>",
+      "<b>골든셋 버전이 다르면 비교를 거부한다</b>(D4). 어려운 케이스 50개를 추가하면 정확도가 떨어진다 — 모델이 나빠진 게 아니라 시험이 어려워진 것이다."
     ],
-    note:"CI는 <code>exit code 1</code>을 보고 배포를 막는다. 사람이 500건을 매일 눈으로 볼 수는 없다 — 이게 이 시스템의 가장 큰 값이다."
+    note:"위 예시에서 실제로 막은 것은 <b>절대 임계값</b>이다. 20%p 하락도 10건짜리 표본에서는 우연과 구별되지 않는다. 게이트의 결함이 아니라 <b>골든셋이 작다는 사실의 정직한 보고</b>다 — 지금 필요한 것은 예민한 게이트가 아니라 표본이다."
   }
 ];
 
@@ -606,10 +607,10 @@ var MODULES = [
    role:"manifest + 레코드(JSONL/Parquet) + 인덱스 + 아티팩트.", solo:""},
   {id:"aggregators", nm:"aggregators", built:"M4", grade:"C", pkg:"mproc-eval", steps:[8],
    role:"케이스 점수 → 실행 지표. 부트스트랩 신뢰구간, 슬라이스 분해.", solo:""},
-  {id:"reporting", nm:"reporting", grade:"C", pkg:"mproc-eval", steps:[9],
-   role:"리더보드, HTML 리포트, 실행 간 diff.", solo:""},
-  {id:"gates", nm:"gates", grade:"C", pkg:"mproc-eval", steps:[9],
-   role:"임계값·드리프트·회귀 판정 → CI exit code.", solo:""},
+  {id:"reporting", nm:"reporting", built:"M5", grade:"C", pkg:"mproc-eval", steps:[9],
+   role:"리더보드 · 실행 간 diff · 자체 완결 HTML. 바깥을 부르지 않는다 — CDN도 폰트도 없다.", solo:""},
+  {id:"gates", nm:"gates", built:"M5", grade:"C", pkg:"mproc-eval", steps:[9],
+   role:"임계값 · 슬라이스 · 회귀 · 드리프트 · 뒤집힘 판정 → exit 0/1/2.", solo:""},
   {id:"experiments", nm:"experiments", built:"M2", grade:"C", pkg:"mproc-eval", steps:[],
    role:"스윕 정의, 실행 계획, 결과 비교. 공정 전체를 여러 번 돌린다.",
    solo:"runner를 직접 부르는 것이 허용된 예외 2개 중 하나"},
@@ -634,8 +635,8 @@ var ROAD = [
   {m:"M2", s:"완료", t:"첫 소비자", p:"datasets · prompts · storage · 규칙 채점자 6개 · config · registry · cli. 실행 루프는 experiments에 두었다 — runner를 직접 부를 수 있는 유일한 모듈이기 때문이다.", d:"10건 end-to-end · 예산으로 중단 후 재개 시 8건 건너뜀, 중복 0 · CI가 매번 확인", done:true},
   {m:"M3", s:"완료", t:"어댑터 확장", p:"media(리사이즈·지문·캐시) · selfhosted(vLLM·TGI·LM Studio·Ollama를 어댑터 하나로) · service(우리 서비스 블랙박스). 이미지 바이트는 기록에 넣지 않는다 — 지문만 남긴다.", d:"세 창구가 같은 점수를 내고 비용만 다름 · 설정의 provider 블록만 교체 · CI가 매번 확인", done:true},
   {m:"M4", s:"완료", t:"채점 확대", p:"파서 3종(JSON·정규식·코드) · 채점자 15종(rule·text·vlm) · 집계. 신뢰구간은 부트스트랩에 고정 시드 — 판정이 주사위여서는 안 된다.", d:"구간이 평균을 감싸고, 태그별 분해가 흐림 슬라이스(0.000)를 잡아냄 · CI가 매번 확인", done:true},
-  {m:"M5", s:"다음", t:"리포팅 · 게이트", p:"reporting, gates, baseline, CI 워크플로. 공정 9단계가 닫힌다.", d:"두 실행 비교 → 깨진 케이스 목록, 회귀 시 CI 실패", now:true},
-  {m:"M6", s:"", t:"실험 · 안전성", p:"experiments sweep, judge, safety 세트.", d:"프롬프트 A/B 승자 자동 판정"}
+  {m:"M5", s:"완료", t:"리포팅 · 게이트", p:"게이트 5종 · 베이스라인 승격 · 리더보드 · diff · 자체 완결 HTML. D3를 여기서 결정했다 — 흔들림은 없애는 대상이 아니라 감안하는 대상이다.", d:"임계값 위반 → exit 1 · 골든셋 변경 → exit 2 · 리포트 외부 참조 0 · CI가 매번 확인", done:true},
+  {m:"M6", s:"다음", t:"실험 · 안전성", p:"experiments sweep, judge, safety 세트. 그 전에 골든셋을 키워야 한다 — 10건으로는 회귀 판정이 작동하지 않는다.", d:"프롬프트 A/B 승자 자동 판정", now:true}
 ];
 
 /* ---------------- helpers ---------------- */
