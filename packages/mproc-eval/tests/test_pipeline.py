@@ -266,3 +266,49 @@ async def test_채점자_하나가_죽어도_실행은_계속된다(tmp_path):
     assert result.records == 10
     assert result.scores["exact_match"] == 1.0
     assert result.scores["broken"] == 0.0
+
+
+# --------------------------------------------------------------------- 프롬프트가 같은 케이스
+
+
+TWINS = [
+    {"id": "a", "inputs": {"receipt": "GS25\n2026-08-19\n합계 1000"},
+     "expected": {"merchant": "GS25", "total": 1000}, "tags": ["쌍둥이"]},
+    {"id": "b", "inputs": {"receipt": "GS25\n2026-08-19\n합계 1000"},
+     "expected": {"merchant": "GS25", "total": 1000}, "tags": ["쌍둥이"]},
+    {"id": "c", "inputs": {"receipt": "CU\n2026-08-19\n합계 2000"},
+     "expected": {"merchant": "CU", "total": 2000}, "tags": ["혼자"]},
+]
+
+
+async def test_같은_프롬프트는_한_번만_보내고_레코드는_둘_남긴다(tmp_path):
+    """골든셋 200건에서 레코드가 204개 나와서 발견한 버그다.
+
+    케이스마다 요청을 만들어 보내면 응답이 둘 오고, 그 각각이 케이스 둘 모두에
+    레코드를 써서 개수가 제곱으로 불어난다. 캐시가 꺼져 있으면 돈도 두 번 낸다.
+    """
+    provider = good_provider(cost_per_call=0.01)
+    result, store = await run(tmp_path, provider=provider, cases=TWINS,
+                              engine_kw={"cache": None})
+
+    records = list(store.load_records())
+    assert len(records) == 3, "케이스가 셋이면 레코드도 셋이다"
+    assert {r.case_id for r in records} == {"a", "b", "c"}
+    assert len(provider.calls) == 2, "쌍둥이에게는 한 번만 묻는다"
+    assert result.cost_usd == pytest.approx(0.02)
+
+
+async def test_쌍둥이_중_한쪽만_기록됐으면_다시_돌린다(tmp_path):
+    """열쇠만 보고 건너뛰면 한 건이 영영 비어 있게 된다."""
+    store = JsonlStore(root=tmp_path / "runs")
+    result, store = await run(tmp_path, store=store, cases=TWINS)
+
+    # 쌍둥이 한쪽의 레코드를 지운다 -- 팬아웃 도중에 죽은 상황이다.
+    path = store.results_path()
+    kept = [ln for ln in path.read_text(encoding="utf-8").splitlines()
+            if json.loads(ln)["case_id"] != "b"]
+    path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+    result, store = await run(tmp_path, store=store, cases=TWINS, resume=True)
+    ids = [r.case_id for r in store.load_records()]
+    assert sorted(ids) == ["a", "b", "c"], ids

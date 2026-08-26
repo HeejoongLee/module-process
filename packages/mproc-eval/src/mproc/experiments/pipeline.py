@@ -77,17 +77,40 @@ class _StoreCheckpoint:
 
     `storage`가 이미 끝난 것을 알고 있으므로 체크포인트 파일을 따로 둘 이유가 없다.
     기록은 `append`가 하므로 `mark`는 할 일이 없다.
+
+    Args:
+        expected: 열쇠 하나가 케이스 몇 개를 책임지는가. 프롬프트가 똑같은 케이스가
+            둘이면 호출은 한 번이지만 레코드는 둘이어야 한다. 그 둘 사이에서
+            중단되었다면 **아직 끝난 것이 아니다** — 열쇠만 보고 건너뛰면 한 건이
+            영영 비어 있게 된다.
     """
 
-    def __init__(self, store: Any, run_id: str) -> None:
+    def __init__(self, store: Any, run_id: str, expected: dict[str, int] | None = None) -> None:
         self._store = store
         self._run_id = run_id
+        self._expected = expected or {}
 
     def completed_keys(self) -> set[str]:
-        return set(self._store.completed_keys(self._run_id))
+        done = set(self._store.completed_keys(self._run_id))
+        if not self._expected:
+            return done
+
+        written: dict[str, int] = {}
+        for record in self._store.load_records(self._run_id):
+            if not record.response.error and record.response.request_id:
+                written[record.response.request_id] = written.get(record.response.request_id, 0) + 1
+        return {key for key in done if written.get(key, 0) >= self._expected.get(key, 1)}
 
     def mark(self, key: str) -> None:
         return None
+
+
+def _recorded_cases(store: Any, run_id: str) -> set[str]:
+    """이미 레코드가 있는 케이스들. 재개할 때 같은 케이스를 두 번 쓰지 않으려고 본다."""
+    load = getattr(store, "load_records", None)
+    if load is None:
+        return set()
+    return {r.case_id for r in load(run_id) if not r.response.error}
 
 
 async def run_pipeline(
@@ -136,13 +159,22 @@ async def run_pipeline(
             case_id=case.id,
             prompt_version=getattr(renderer, "version", None),
         )
-        requests.append(req)
         by_case[case.id] = req
         # 같은 프롬프트를 만드는 케이스가 둘 이상일 수 있다. 응답 하나를 둘 다에게 준다.
-        by_key.setdefault(engine.cache_key_for(req), []).append(case)
+        key = engine.cache_key_for(req)
+        if key not in by_key:
+            # **같은 프롬프트를 두 번 보내지 않는다.** 보내면 응답이 둘 오고, 아래
+            # 팬아웃이 그 각각에 대해 케이스 전부를 기록해 레코드가 제곱으로 불어난다
+            # (200건 골든셋에서 204개가 나와서 발견했다). 캐시가 꺼져 있으면 돈도 두 번 낸다.
+            requests.append(req)
+        by_key.setdefault(key, []).append(case)
 
+    done_cases: set[str] = set()
     if resume:
-        engine.checkpoint = _StoreCheckpoint(store, manifest.run_id)
+        engine.checkpoint = _StoreCheckpoint(
+            store, manifest.run_id, {k: len(v) for k, v in by_key.items()}
+        )
+        done_cases = _recorded_cases(store, manifest.run_id)
 
     # 이어하는 실행이면 이전 세션의 비용을 이어받는다. 실행의 총비용은 세션의 합이다.
     prior_cost = 0.0
@@ -164,6 +196,10 @@ async def run_pipeline(
             parsed = parser.parse(resp) if parser is not None else None
 
             for case in cases:
+                if case.id in done_cases:
+                    # 이 열쇠는 다시 물었지만, 이 케이스는 이미 기록이 있다.
+                    # 프롬프트가 같은 케이스 둘 사이에서 중단됐을 때 생긴다.
+                    continue
                 scores = await _score(scorers, case, parsed, resp)
 
                 record = CaseRecord(

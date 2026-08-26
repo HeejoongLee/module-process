@@ -4,6 +4,7 @@
 **진짜 회귀는 잡는가**, 그리고 **흔들림에는 흔들리지 않는가**.
 """
 
+import pytest
 from mproc.core import Gate, GateResult
 from mproc.gates import (
     DriftGate,
@@ -13,6 +14,7 @@ from mproc.gates import (
     ThresholdGate,
     build_gate,
     overlaps,
+    paired_change,
 )
 
 
@@ -27,6 +29,7 @@ def summary(
     code_version="abc1234",
     by_tag=None,
     case_pass=None,
+    case_scores=None,
     **totals,
 ):
     scores = scores or {"exact_match": 0.90}
@@ -44,6 +47,7 @@ def summary(
         "code_version": code_version,
         "totals": body,
         "case_pass": case_pass or {},
+        "case_scores": case_scores or {},
     }
 
 
@@ -116,31 +120,86 @@ def test_너무_작은_슬라이스로는_막지_않는다():
 # --------------------------------------------------------------------- 회귀 (D3)
 
 
-def test_구간이_겹치는_하락은_막지_않고_경고한다():
-    """**D3의 답이다.** 겹치는 차이는 회귀인지 흔들림인지 말할 수 없다."""
+def paired(before_wrong, after_wrong, n=200, metric="exact_match"):
+    """앞의 n건 중 앞쪽 k건을 틀린 것으로 만든 케이스별 점수 두 벌."""
+    def side(wrong):
+        return {f"c{i}": {metric: 0.0 if i < wrong else 1.0} for i in range(n)}
+    return side(before_wrong), side(after_wrong)
+
+
+def test_같은_케이스를_짝지으면_2퍼센트포인트도_잡는다():
+    """**골든셋을 키운 값이 여기서 나온다.** 200건에서 4건이 뒤집히면 잡아야 한다."""
+    b, a = paired(0, 4)          # 200건 중 4건이 통과 -> 실패 (2.0%p)
+    before = summary("r1", scores={"exact_match": 1.00}, case_scores=b)
+    after = summary("r2", scores={"exact_match": 0.98}, case_scores=a)
+
+    r = build_gate({"regression": {"max_drop": 0.01}}).evaluate(after, before)
+    assert not r.passed
+    assert "짝지어 봐도 하락이 남는다" in r.violations[0].message
+
+
+def test_짝지어도_설명되지_않는_작은_차이는_경고다():
+    b, a = paired(0, 2)          # 2건만 뒤집혔다 (1.0%p) -- 잡음과 구별되지 않는다
+    before = summary("r1", scores={"exact_match": 1.00}, case_scores=b)
+    after = summary("r2", scores={"exact_match": 0.99}, case_scores=a)
+
+    r = build_gate({"regression": {"max_drop": 0.005}}).evaluate(after, before)
+    assert r.passed
+    assert "흔들림과 구별되지 않는다" in r.warnings[0].message
+
+
+def test_짝을_버리면_같은_데이터를_놓친다():
+    """구간 겹침 방식은 같은 4건 뒤집힘을 그냥 통과시킨다 -- 이것이 방식의 차이다."""
+    b, a = paired(0, 4)
+    before = summary("r1", scores={"exact_match": 1.00},
+                     ci={"exact_match": (0.98, 1.00)}, case_scores=b)
+    after = summary("r2", scores={"exact_match": 0.98},
+                    ci={"exact_match": (0.955, 0.995)}, case_scores=a)
+    spec = {"regression": {"max_drop": 0.01, "method": "interval"}}
+    assert build_gate(spec).evaluate(after, before).passed
+
+
+def test_케이스별_점수가_없으면_구간_겹침으로_물러난다():
+    """다른 저장소에서 온 요약도 받을 수 있어야 한다."""
     before = summary("r1", scores={"exact_match": 0.92}, ci={"exact_match": (0.86, 0.97)})
     after = summary("r2", scores={"exact_match": 0.88}, ci={"exact_match": (0.82, 0.94)})
 
     r = build_gate({"regression": {"max_drop": 0.02}}).evaluate(after, before)
-    assert r.passed and r.exit_code == 0
-    assert "구간이 겹친다" in r.warnings[0].message
+    assert r.passed
+    assert "신뢰구간이 겹친다" in r.warnings[0].message
 
 
-def test_구간이_떨어진_하락은_막는다():
-    """골든셋이 커져서 구간이 좁아지면 같은 하락폭이 진짜 회귀가 된다."""
-    before = summary("r1", scores={"exact_match": 0.92}, ci={"exact_match": (0.905, 0.935)})
-    after = summary("r2", scores={"exact_match": 0.88}, ci={"exact_match": (0.865, 0.895)})
-
-    r = build_gate({"regression": {"max_drop": 0.02}}).evaluate(after, before)
-    assert not r.passed and r.violations[0].kind == "regression"
-    assert r.violations[0].actual == 0.04
-
-
-def test_구간을_안_보게_할_수도_있다():
-    before = summary("r1", scores={"exact_match": 0.92}, ci={"exact_match": (0.86, 0.97)})
-    after = summary("r2", scores={"exact_match": 0.88}, ci={"exact_match": (0.82, 0.94)})
-    spec = {"regression": {"max_drop": 0.02, "require_separation": False}}
+def test_delta는_흔들림까지_잡아_세운다():
+    b, a = paired(0, 2)
+    before = summary("r1", scores={"exact_match": 1.00}, case_scores=b)
+    after = summary("r2", scores={"exact_match": 0.99}, case_scores=a)
+    spec = {"regression": {"max_drop": 0.005, "method": "delta"}}
     assert not build_gate(spec).evaluate(after, before).passed
+
+
+def test_모르는_판정_방법은_거부한다():
+    with pytest.raises(ValueError):
+        RegressionGate(method="점쟁이")
+
+
+def test_옛_이름도_받는다():
+    assert RegressionGate(require_separation=False).method == "delta"
+    assert RegressionGate(require_separation=True).method == "paired"
+
+
+def test_전부_같은_방향으로_움직이면_흔들림이_없다():
+    """모든 케이스가 똑같이 0.1점씩 떨어졌다면 그건 우연일 수 없다."""
+    metric = "rouge_l"
+    before = summary("r1", scores={metric: 0.90},
+                     case_scores={f"c{i}": {metric: 0.9} for i in range(50)})
+    after = summary("r2", scores={metric: 0.80},
+                    case_scores={f"c{i}": {metric: 0.8} for i in range(50)})
+    r = build_gate({"regression": {"max_drop": 0.02, "metrics": [metric]}}).evaluate(after, before)
+    assert not r.passed
+
+
+def test_짝지을_케이스가_없으면_None():
+    assert paired_change(summary("r2"), summary("r1"), "exact_match") is None
 
 
 def test_올라간_것은_막지_않는다():

@@ -93,7 +93,12 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
 
-      - name: 10건 실행
+      - name: 골든셋이 생성기와 일치하는가
+        run: |
+          uv run python scripts/make_golden.py
+          git diff --exit-code data/qa/   # 커밋된 데이터와 다르면 여기서 멈춘다
+
+      - name: 200건 실행
         run: uv run mproc run configs/receipt_smoke.yaml
 
       - name: 결과 확인
@@ -101,21 +106,26 @@ jobs:
           run_id=$(ls runs | grep -v '^_' | head -1)
           lines=$(wc -l < "runs/$run_id/results.jsonl")
           echo "레코드 $lines건"
-          test "$lines" -eq 10
+          # 케이스 수와 레코드 수가 정확히 같아야 한다. 프롬프트가 같은 케이스에
+          # 요청을 두 번 보내면 여기가 204가 된다 -- 실제로 그렇게 발견했다.
+          test "$lines" -eq 200
           python -c "
           import json, sys
           m = json.load(open(f'runs/$run_id/manifest.json', encoding='utf-8'))
           t = m['totals']
-          print('totals:', t)
-          assert t['records'] == 10, t
-          assert t['exact_match'] == 0.8, t   # CU 삼성점 2건은 일부러 틀리게 만든 케이스다
+          print('totals:', {k: v for k, v in t.items() if k != 'by_tag'})
+          assert t['records'] == 200, t
+          assert t['exact_match'] == 0.91, t
           assert t['parse_failure_rate'] == 0.0, t
           assert m['code_version'] != 'unknown', m
           # M4: 지표에 신뢰구간이 붙고, 태그로 쪼개진다
           low, high = t['exact_match_ci95']
           assert low <= t['exact_match'] <= high, t
-          assert t['by_tag']['흐림']['exact_match'] == 0.0, '평균 뒤에 숨은 슬라이스를 잡아내야 한다'
+          # 200건이 되면서 구간이 0.500에서 0.1 아래로 좁아졌다. 그게 게이트의 분해능이다.
+          assert high - low < 0.10, (low, high)
           assert t['by_tag']['선명']['exact_match'] == 1.0, t
+          # 평균 뒤에 숨은 슬라이스 -- 할인 영수증에서 소계를 총액으로 읽는다
+          assert t['by_tag']['할인']['exact_match'] < 0.7, t['by_tag']['할인']
           "
 
       - name: 중단 후 재개
@@ -123,7 +133,7 @@ jobs:
           run_id=$(ls runs | grep -v '^_' | head -1)
           uv run mproc run configs/receipt_smoke.yaml --resume "$run_id"
           lines=$(wc -l < "runs/$run_id/results.jsonl")
-          test "$lines" -eq 10   # 이어해도 중복이 생기지 않는다
+          test "$lines" -eq 200   # 이어해도 중복이 생기지 않는다
 
       # M3의 완료 기준. 설정에서 provider 블록만 바꿔 3종을 갈아끼운다.
       # 로컬 스텁 서버가 vLLM과 우리 서비스를 흉내 내므로 외부 의존이 없다.
@@ -158,27 +168,46 @@ jobs:
       # 임계값을 조정할 때마다 돈이 들면 아무도 임계값을 조정하지 않는다.
       - name: 임계값을 못 넘으면 1
         run: |
-          sed 's/exact_match: {min: 0.70}/exact_match: {min: 0.99}/' \
+          sed 's/exact_match: {min: 0.85}/exact_match: {min: 0.99}/' \
             configs/receipt_smoke.yaml > .build/strict.yaml
           set +e; uv run mproc gate .build/strict.yaml; code=$?; set -e
           echo "exit=$code"; test "$code" -eq 1
 
       - name: 슬라이스가 무너지면 평균이 통과해도 1
         run: |
-          sed 's/exact_match: {min: 0.50, min_n: 5}/exact_match: {min: 0.70, min_n: 5}/' \
+          sed 's/exact_match: {min: 0.45, min_n: 10}/exact_match: {min: 0.70, min_n: 10}/' \
             configs/receipt_smoke.yaml > .build/slice.yaml
           set +e; uv run mproc gate .build/slice.yaml; code=$?; set -e
-          echo "exit=$code"; test "$code" -eq 1   # 편의점 슬라이스가 0.600이다
+          echo "exit=$code"; test "$code" -eq 1   # 할인 슬라이스가 0.562다
 
-      - name: 골든셋이 바뀌면 2 (비교 불가)
+      # 골든셋을 200건으로 키운 값이 여기서 나온다. 10건 시절에는 35%p짜리
+      # 붕괴만 잡혔고, 아래 2.5%p는 경고로 지나갔다.
+      - name: 2.5%p 회귀를 잡는다
         run: |
           python - <<'PY'
           import io
           s = io.open("configs/receipt_smoke.yaml", encoding="utf-8").read()
-          s = s.replace("  # version은", "  version: v5\n  # version은", 1)
+          rule = (
+              "    '\uc601\uc218\uc99d:\\n((\ubcf8\uc8fd)[^\\n]*)\\n"
+              "(\\d{4}-\\d{2}-\\d{2})[\\s\\S]*?\ud569\uacc4 (\\d+)': |-\n"
+              "      ```json\n"
+              '      {"merchant": "\\1", "date": "\\3", "total": 0}\n'
+              "      ```\n"
+          )
+          s = s.replace("  script:\n", "  script:\n" + rule, 1)
           s = s.replace("  # baseline: receipt-prod", "  baseline: receipt-prod", 1)
-          io.open(".build/drifted.yaml", "w", encoding="utf-8", newline="\n").write(s)
+          s = s.replace("  # regression: {max_drop: 0.02}", "  regression: {max_drop: 0.02}", 1)
+          io.open(".build/regressed.yaml", "w", encoding="utf-8", newline="\n").write(s)
           PY
+          set +e; uv run mproc run .build/regressed.yaml --cache-mode off; code=$?; set -e
+          echo "exit=$code"; test "$code" -eq 1
+
+      - name: 골든셋이 바뀌면 2 (비교 불가)
+        run: |
+          # v4(10건)를 그대로 남겨 둔 이유가 이것이다. 설정을 손대 버전만 위조하는
+          # 대신 진짜로 다른 골든셋을 가리킨다.
+          sed 's|receipt_golden_v5|receipt_golden_v4|g; s|^  # baseline: receipt-prod|  baseline: receipt-prod|' \
+            configs/receipt_smoke.yaml > .build/drifted.yaml
           set +e; uv run mproc run .build/drifted.yaml --cache-mode off; code=$?; set -e
           echo "exit=$code"; test "$code" -eq 2   # 품질 문제가 아니라 비교 자체가 불가능하다
 

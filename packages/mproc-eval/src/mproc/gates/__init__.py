@@ -4,7 +4,7 @@
 |---|---|---|
 | `ThresholdGate` | 이 선 아래로 내려갔는가 | 필요 없음 |
 | `SliceGate` | 평균 뒤에서 특정 태그가 무너졌는가 | 필요 없음 |
-| `RegressionGate` | 어제보다 나빠졌는가 | 필요 |
+| `RegressionGate` | 어제보다 나빠졌는가 (기본은 케이스를 짝지어 본다) | 필요 |
 | `DriftGate` | 비교의 전제가 유지되는가 | 필요 |
 | `FlipGate` | 평균은 같은데 다른 케이스가 깨졌는가 | 필요 |
 
@@ -23,6 +23,7 @@ from mproc.gates.rules import (
     ThresholdGate,
     build_gate,
     overlaps,
+    paired_change,
 )
 
 __all__ = [
@@ -34,4 +35,5 @@ __all__ = [
     "DriftGate",
     "FlipGate",
     "overlaps",
+    "paired_change",
 ]

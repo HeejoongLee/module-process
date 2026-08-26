@@ -274,7 +274,7 @@ footer.foot{margin-top:44px; padding-top:18px; border-top:1px solid var(--line);
     <p class="eyebrow">ModeulProcess · 부품 12개 + 완성품 1개</p>
     <h1>모듈 공정도</h1>
     <p class="lede">영수증 한 장이 9단계를 지나며 무엇으로 바뀌는지, 그 자리에 어떤 부품이 끼는지 클릭해서 따라간다. 부품 쪽에서 거꾸로 "나는 어느 공정에 있나"도 확인할 수 있다.</p>
-    <div class="status">현재 상태 · <b>M5 완료</b> — 테스트 330 통과 / 게이트가 exit code로 배포를 막는다 · 다음 M6</div>
+    <div class="status">현재 상태 · <b>M5 완료 + 골든셋 200건</b> — 테스트 338 통과 / 2.5%p 회귀를 잡는다 · 다음 M6</div>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="보기 전환">
@@ -567,16 +567,17 @@ var STEPS = [
     no:9, nm:"Reporter & Gate", ko:"보여주고, 판정한다", mods:["reporting","gates"], pkg:"mproc-eval", paid:false,
     sum:"사람에게는 리포트를, 기계에게는 exit code를 준다.",
     inCap:"설정의 gate 블록 — M5에서 구현됨",
-    inCode:'gate:\n  baseline: receipt-prod        # mproc baseline promote로 만든다\n\n  threshold:                    # 베이스라인 없이도 걸린다\n    exact_match:        { min: 0.70 }\n    parse_failure_rate: { max: 0.10 }\n    p95_latency_ms:     { max: 5000 }\n\n  slice:                        # 평균 뒤를 본다\n    exact_match: { min: 0.50, min_n: 5 }\n\n  regression: { max_drop: 0.02 }  # 구간이 겹치면 경고로만 (D3)\n  newly_failing: { max: 0 }       # 평균은 같은데 다른 게 깨진 경우',
+    inCode:'gate:\n  baseline: receipt-prod        # mproc baseline promote로 만든다\n\n  threshold:                    # 베이스라인 없이도 걸린다\n    exact_match:        { min: 0.85 }\n    parse_failure_rate: { max: 0.10 }\n    p95_latency_ms:     { max: 5000 }\n\n  slice:                        # 평균 뒤를 본다\n    exact_match: { min: 0.45, min_n: 10 }\n\n  regression: { max_drop: 0.02 }  # 케이스를 짝지어 본다 (D3)\n  newly_failing: { max: 0 }       # 평균은 같은데 다른 게 깨진 경우',
     outCap:"판정 — exit code가 답이다",
-    outCode:'$ mproc run configs/receipt_smoke.yaml\n\n  exact_match  0.800  [0.500, 1.000]\n  낮은 exact_match  흐림 0.000 (n=2) · 편의점 0.600 (n=5)\n\n  [threshold] parse_failure_rate 값 0.2000가 max 0.1을 벗어났다\n  (경고) [regression] parse_ok 1.0000 -> 0.8000 (0.2000 하락)\n         -- 다만 두 실행의 신뢰구간이 겹친다.\n            회귀인지 흔들림인지 이 표본으로는 말할 수 없다.\n\n  게이트    막혔다\n\n$ echo $?\n1',
+    outCode:'$ mproc run configs/receipt_smoke.yaml\n\n  완료          200/200 케이스 · $0.8000\n  exact_match  0.885  [0.840, 0.925]\n  낮은 exact_match  할인 0.562 (n=16) · 날짜형식 0.643 (n=14)\n\n  [regression] exact_match 0.9100 -> 0.8850 (0.0250 하락, 허용 0.02)\n               -- 같은 케이스 200건을 짝지어 봐도 하락이 남는다\n\n  게이트    막혔다\n\n$ echo $?\n1',
     why:[
       "리포터가 주는 것 셋 — <b>리더보드</b>(구간까지 같이 본다) · <b>실행 간 diff</b>(뒤집힌 케이스) · <b>HTML 한 장</b>(바깥을 부르지 않는다).",
       "<b>exit code는 셋이다.</b> 0 통과 · 1 위반 · <b>2 비교 불가</b>. 2를 따로 둔 이유는 “품질이 나빠졌다”와 “골든셋이 바뀌어 비교할 수 없다”가 사람이 할 일이 다르기 때문이다 — 후자에서 모델을 되돌리면 헛수고다.",
-      "<b>경고가 왜 따로 있나</b> — 막으면 거짓 경보가 쌓여 게이트를 꺼 버리고, 조용히 넘기면 놓친다. 구간이 겹치는 하락은 통과시키되 <b>말은 한다.</b>",
+      "<b>두 실행은 같은 골든셋을 풀었다.</b> 평균 두 개만 비교하면 그 짝이 사라지고 케이스마다 다른 난이도가 전부 잡음이 된다. 짝을 살리면 “이 케이스가 어제는 맞고 오늘은 틀렸다”만 남는다 — 200건에서 분해능이 7.9%p에서 <b>2.0%p</b>가 된다.",
+      "<b>경고가 왜 따로 있나</b> — 막으면 거짓 경보가 쌓여 게이트를 꺼 버리고, 조용히 넘기면 놓친다. 흔들림과 구별되지 않는 하락은 통과시키되 <b>말은 한다.</b>",
       "<b>골든셋 버전이 다르면 비교를 거부한다</b>(D4). 어려운 케이스 50개를 추가하면 정확도가 떨어진다 — 모델이 나빠진 게 아니라 시험이 어려워진 것이다."
     ],
-    note:"위 예시에서 실제로 막은 것은 <b>절대 임계값</b>이다. 20%p 하락도 10건짜리 표본에서는 우연과 구별되지 않는다. 게이트의 결함이 아니라 <b>골든셋이 작다는 사실의 정직한 보고</b>다 — 지금 필요한 것은 예민한 게이트가 아니라 표본이다."
+    note:"구간 겹침으로만 봤다면 같은 데이터에서 7.9%p까지는 그냥 지나갔을 것이다. 그 방식으로 2%p를 지키려면 골든셋이 <b>3,147건</b>이어야 한다 — <b>200건 + 올바른 통계</b>가 그 일을 한다."
   }
 ];
 
@@ -610,7 +611,7 @@ var MODULES = [
   {id:"reporting", nm:"reporting", built:"M5", grade:"C", pkg:"mproc-eval", steps:[9],
    role:"리더보드 · 실행 간 diff · 자체 완결 HTML. 바깥을 부르지 않는다 — CDN도 폰트도 없다.", solo:""},
   {id:"gates", nm:"gates", built:"M5", grade:"C", pkg:"mproc-eval", steps:[9],
-   role:"임계값 · 슬라이스 · 회귀 · 드리프트 · 뒤집힘 판정 → exit 0/1/2.", solo:""},
+   role:"임계값 · 슬라이스 · 회귀 · 드리프트 · 뒤집힘 판정 → exit 0/1/2. 회귀는 같은 케이스를 짝지어 본다.", solo:""},
   {id:"experiments", nm:"experiments", built:"M2", grade:"C", pkg:"mproc-eval", steps:[],
    role:"스윕 정의, 실행 계획, 결과 비교. 공정 전체를 여러 번 돌린다.",
    solo:"runner를 직접 부르는 것이 허용된 예외 2개 중 하나"},
@@ -636,7 +637,8 @@ var ROAD = [
   {m:"M3", s:"완료", t:"어댑터 확장", p:"media(리사이즈·지문·캐시) · selfhosted(vLLM·TGI·LM Studio·Ollama를 어댑터 하나로) · service(우리 서비스 블랙박스). 이미지 바이트는 기록에 넣지 않는다 — 지문만 남긴다.", d:"세 창구가 같은 점수를 내고 비용만 다름 · 설정의 provider 블록만 교체 · CI가 매번 확인", done:true},
   {m:"M4", s:"완료", t:"채점 확대", p:"파서 3종(JSON·정규식·코드) · 채점자 15종(rule·text·vlm) · 집계. 신뢰구간은 부트스트랩에 고정 시드 — 판정이 주사위여서는 안 된다.", d:"구간이 평균을 감싸고, 태그별 분해가 흐림 슬라이스(0.000)를 잡아냄 · CI가 매번 확인", done:true},
   {m:"M5", s:"완료", t:"리포팅 · 게이트", p:"게이트 5종 · 베이스라인 승격 · 리더보드 · diff · 자체 완결 HTML. D3를 여기서 결정했다 — 흔들림은 없애는 대상이 아니라 감안하는 대상이다.", d:"임계값 위반 → exit 1 · 골든셋 변경 → exit 2 · 리포트 외부 참조 0 · CI가 매번 확인", done:true},
-  {m:"M6", s:"다음", t:"실험 · 안전성", p:"experiments sweep, judge, safety 세트. 그 전에 골든셋을 키워야 한다 — 10건으로는 회귀 판정이 작동하지 않는다.", d:"프롬프트 A/B 승자 자동 판정", now:true}
+  {m:"M5+", s:"완료", t:"골든셋 200건", p:"10건에서는 35.5%p짜리 붕괴만 잡혔다. 200건으로 키우고, 두 실행이 같은 골든셋을 풀었다는 사실을 살려 케이스를 짝지어 판정하도록 고쳤다. 키우자마자 진짜 버그도 나왔다 — 200건인데 레코드가 204개였다.", d:"2.5%p 회귀를 exit 1로 잡음 · 레코드 수 == 케이스 수 · CI가 매번 확인", done:true},
+  {m:"M6", s:"다음", t:"실험 · 안전성", p:"experiments sweep, judge, safety 세트.", d:"프롬프트 A/B 승자 자동 판정", now:true}
 ];
 
 /* ---------------- helpers ---------------- */

@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from mproc.core import GateResult, GateViolation
@@ -30,6 +31,7 @@ __all__ = [
     "CompositeGate",
     "build_gate",
     "overlaps",
+    "paired_change",
 ]
 
 # 드리프트 기본 정책. 골든셋이 바뀌면 비교 자체가 거짓말이므로 거부한다(D4).
@@ -49,6 +51,48 @@ def overlaps(a: Any, b: Any) -> bool:
     if not a or not b or len(a) != 2 or len(b) != 2:
         return False
     return a[0] <= b[1] and b[0] <= a[1]
+
+
+def paired_change(
+    current: dict[str, Any], baseline: dict[str, Any], metric: str
+) -> tuple[float, int, bool] | None:
+    """같은 케이스끼리 짝지어 변화를 본다.
+
+    **두 실행은 같은 골든셋을 풀었다.** 그런데 평균 두 개만 비교하면 그 짝을 버리는
+    셈이라, 케이스마다 원래 다른 난이도가 전부 잡음으로 들어온다. 짝을 살리면
+    "이 케이스가 어제는 맞고 오늘은 틀렸다"만 남는다.
+
+    대응표본 t 통계량을 쓴다. 0/1 점수에서는 McNemar 정규근사와 같은 값이 되어,
+    "뒤집힌 건수의 차이가 sqrt(뒤집힌 총수)의 1.96배를 넘는가"를 묻는 것과 같다.
+    200건에서 4건만 뒤집혀도(2%p) 잡힌다 -- 구간 겹침 방식은 16건이 필요하다.
+
+    부트스트랩을 쓰지 않는 이유: 게이트의 판정은 **주사위여서는 안 된다.**
+    이 계산에는 난수가 없어 시드를 고를 일도 없다.
+
+    Returns:
+        (평균 변화, 짝지어진 케이스 수, 0과 다르다고 말할 수 있는가).
+        짝지을 데이터가 없으면 None -- 그때는 부르는 쪽이 구간 겹침으로 물러난다.
+    """
+    now = (current or {}).get("case_scores") or {}
+    before = (baseline or {}).get("case_scores") or {}
+    if not now or not before:
+        return None
+
+    diffs = [
+        float(now[cid][metric]) - float(before[cid][metric])
+        for cid in now.keys() & before.keys()
+        if metric in now[cid] and metric in before[cid]
+    ]
+    n = len(diffs)
+    if n < 2:
+        return None
+
+    mean = sum(diffs) / n
+    variance = sum((d - mean) ** 2 for d in diffs) / (n - 1)
+    if variance <= 0:
+        # 모든 케이스가 똑같이 움직였다. 흔들림이 0이므로 조금만 달라도 진짜다.
+        return mean, n, mean != 0.0
+    return mean, n, abs(mean) / math.sqrt(variance / n) > 1.96
 
 
 def _num(value: Any) -> float | None:
@@ -201,24 +245,37 @@ class RegressionGate:
     Args:
         max_drop: 허용 하락폭. 절댓값이다(0.02 = 2%p).
         metrics: 볼 지표들. 생략하면 집계가 남긴 채점자 전부.
-        require_separation: 기본 True. 하락이 max_drop을 넘어도 두 실행의
-            신뢰구간이 겹치면 **위반이 아니라 경고**로 남긴다. 겹치는 차이는
-            회귀인지 흔들림인지 이 데이터로 구별할 수 없기 때문이다.
-            False로 두면 순수 delta 판정이 된다 -- 흔들림까지 잡아 세운다.
+        method: 하락이 진짜인지 판정하는 방법.
+
+            | 값 | 무엇을 보는가 | 200건에서 잡는 최소 하락 |
+            |---|---|---|
+            | `paired` (기본) | 케이스별 차이 (대응표본) | **2.0%p** |
+            | `interval` | 두 실행의 신뢰구간 겹침 | 7.9%p |
+            | `delta` | 하락폭만. 흔들림까지 잡아 세운다 | max_drop 그대로 |
+
+            `paired`는 케이스별 점수가 양쪽에 있어야 쓸 수 있다. 없으면 조용히
+            `interval`로 물러난다 -- 다른 저장소에서 온 요약도 받을 수 있어야 한다.
     """
 
     kind = "regression"
+    METHODS = ("paired", "interval", "delta")
 
     def __init__(
         self,
         *,
         max_drop: float = 0.02,
         metrics: list[str] | None = None,
-        require_separation: bool = True,
+        method: str = "paired",
+        require_separation: bool | None = None,
     ) -> None:
         self.max_drop = float(max_drop)
         self.metrics = metrics
-        self.require_separation = require_separation
+        if require_separation is not None:
+            # 이전 이름. False였다면 흔들림을 보지 말라는 뜻이었다.
+            method = "paired" if require_separation else "delta"
+        if method not in self.METHODS:
+            raise ValueError(f"모르는 판정 방법: {method} (지원: {', '.join(self.METHODS)})")
+        self.method = method
 
     def check(self, current: dict[str, Any], baseline: dict[str, Any]) -> tuple[list, list]:
         now = current.get("totals") or {}
@@ -239,33 +296,41 @@ class RegressionGate:
                 continue
 
             detail = f"{metric} {old:.4f} -> {new:.4f} ({drop:.4f} 하락, 허용 {self.max_drop})"
-            if self.require_separation and overlaps(
-                now.get(f"{metric}_ci95"), before.get(f"{metric}_ci95")
-            ):
-                warn.append(
-                    GateViolation(
-                        kind="regression",
-                        metric=metric,
-                        limit=self.max_drop,
-                        actual=round(drop, 4),
-                        message=(
-                            f"{detail} -- 다만 두 실행의 신뢰구간이 겹친다. "
-                            "회귀인지 흔들림인지 이 표본으로는 말할 수 없다."
-                        ),
-                    )
-                )
-                continue
-
-            bad.append(
+            real, why = self._is_real(current, baseline, metric, now, before)
+            target = bad if real else warn
+            target.append(
                 GateViolation(
                     kind="regression",
                     metric=metric,
                     limit=self.max_drop,
                     actual=round(drop, 4),
-                    message=detail,
+                    message=detail + why,
                 )
             )
         return bad, warn
+
+    def _is_real(self, current, baseline, metric, now, before) -> tuple[bool, str]:
+        """이 하락이 흔들림으로 설명되지 않는가, 그리고 왜 그렇게 판단했는가."""
+        if self.method == "delta":
+            return True, ""
+
+        if self.method == "paired":
+            paired = paired_change(current, baseline, metric)
+            if paired is not None:
+                _, n, separated = paired
+                if separated:
+                    return True, f" -- 같은 케이스 {n}건을 짝지어 봐도 하락이 남는다"
+                return False, (
+                    f" -- 다만 같은 케이스 {n}건을 짝지어 보면 이 정도 차이는 "
+                    "흔들림과 구별되지 않는다."
+                )
+
+        if overlaps(now.get(f"{metric}_ci95"), before.get(f"{metric}_ci95")):
+            return False, (
+                " -- 다만 두 실행의 신뢰구간이 겹친다. "
+                "회귀인지 흔들림인지 이 표본으로는 말할 수 없다."
+            )
+        return True, ""
 
 
 class DriftGate:

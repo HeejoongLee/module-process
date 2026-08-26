@@ -11,10 +11,16 @@
       "prompt_version", "code_version", "config_hash",
       "totals": {...},                  # aggregators가 낸 지표 전부
       "case_pass": {case_id: bool},     # 케이스 단위 통과 여부
+      "case_scores": {case_id: {scorer: score}},
     }
 
 `case_pass`가 따로 있는 이유: 평균만으로는 **3개가 고쳐지고 3개가 깨진 것**과
 **아무 일도 없던 것**을 구별할 수 없다.
+
+`case_scores`가 있는 이유는 더 크다. 두 실행은 **같은 골든셋을 풀었다.** 그런데
+평균 두 개만 비교하면 그 짝을 버리는 셈이고, 케이스마다 원래 다른 난이도가
+전부 잡음으로 들어온다. 짝을 살리면 같은 골든셋에서 판정 분해능이 네 배 가까이
+올라간다 -- 200건 기준으로 7.9%p에서 2.0%p로. 게이트가 이걸 쓴다.
 """
 
 from __future__ import annotations
@@ -53,8 +59,11 @@ def build_summary(
     레코드를 주면 `case_pass`가 채워진다 -- 없으면 뒤집힘 판정은 그냥 건너뛴다.
     """
     case_pass: dict[str, bool] = {}
+    case_scores: dict[str, dict[str, float]] = {}
     for record in records or ():
         case_pass[record.case_id] = case_passed(record)
+        if record.scores:
+            case_scores[record.case_id] = {s.scorer: s.score for s in record.scores}
 
     return {
         "run_id": manifest.run_id,
@@ -68,6 +77,7 @@ def build_summary(
         "config_hash": manifest.config_hash,
         "totals": dict(totals if totals is not None else manifest.totals),
         "case_pass": case_pass,
+        "case_scores": case_scores,
     }
 
 

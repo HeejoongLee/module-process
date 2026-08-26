@@ -1,0 +1,7 @@
+{
+  "name": "receipt_golden",
+  "version": "v5",
+  "size": 200,
+  "note": "데모용 픽스처. scripts/make_golden.py가 시드 20260826로 생성한다. 실제 라벨링 데이터가 아니다. 버전이 바뀌면 베이스라인 비교를 거부한다(D4).",
+  "created": "2026-08-26"
+}
